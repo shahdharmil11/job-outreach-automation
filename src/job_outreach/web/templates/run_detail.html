@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Run {{ run.id }} · Job outreach{% endblock %}
+{% block content %}
+<h2>Run {{ run.id }}: <code>{{ run.prompt }}</code></h2>
+<div class="card">
+  <span id="status" class="chip {{ run.status.value }}">{{ run.status.value }}</span>
+  <span class="muted">model {{ run.model }} · queued {{ run.queued_at }}</span>
+  <span id="outcome" class="muted"></span>
+  {% if not run.status.terminal %}
+  <form method="post" action="/runs/{{ run.id }}/stop" class="inline" id="stop">
+    <button type="submit" class="danger">Stop</button>
+  </form>
+  {% endif %}
+  {% if run.error %}<div style="color:var(--bad)">{{ run.error }}</div>{% endif %}
+</div>
+<ul id="log"></ul>
+<script>
+(function () {
+  const log = document.getElementById("log");
+  const src = new EventSource("/runs/{{ run.id }}/events");
+  src.addEventListener("run-event", (e) => {
+    const d = JSON.parse(e.data);
+    const li = document.createElement("li");
+    li.className = d.kind;
+    li.innerHTML = '<span class="k">' + d.kind + "</span>" + d.html;
+    log.appendChild(li);
+    li.scrollIntoView({block: "end"});
+  });
+  src.addEventListener("done", (e) => {
+    const d = JSON.parse(e.data);
+    const s = document.getElementById("status");
+    s.textContent = d.status; s.className = "chip " + d.status;
+    const bits = [];
+    if (d.turns != null) bits.push(d.turns + " turns");
+    if (d.cost_usd != null) bits.push("$" + d.cost_usd.toFixed(2));
+    document.getElementById("outcome").textContent = bits.join(" · ");
+    const stop = document.getElementById("stop"); if (stop) stop.remove();
+    src.close();
+  });
+})();
+</script>
+{% endblock %}

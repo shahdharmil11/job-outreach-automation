@@ -27,3 +27,14 @@ uv run ruff check . && uv run ruff format --check .
 ```
 
 Secrets go in `.env` (see `.env.example`); it is git-ignored. See `CLAUDE.md` for working rules.
+
+## Run the app (local)
+
+```
+uv run job-outreach-web --fake   # scripted fake agent, spends no usage
+uv run job-outreach-web          # real: each button runs `claude -p` under your own login
+```
+
+Open http://127.0.0.1:8000. Buttons enqueue runs from a fixed command registry
+(`src/job_outreach/runs/commands.py`); one worker runs them one at a time and streams events to
+the Runs screen. Run history lives in `data/runs.db` (git-ignored).
