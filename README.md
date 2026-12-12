@@ -18,6 +18,13 @@ Planned stages (nothing built yet; this repo currently holds only the dev founda
 message status moves only draft -> approved -> sent via `transition_message`; the paid-lookup
 ledger is append-only.
 
+## Research (hiring managers, team, connections)
+
+`/research <domain>` (button on Companies) reads LinkedIn through Chrome DevTools MCP in your signed-in
+Chrome (Chrome 144+, enable remote debugging at `chrome://inspect/#remote-debugging`). It is read-only
+(no clicks or typing), reserves each page view from a budget (60/day, 250/week, `research` MCP,
+`data/research.db`) and stores up to 10 people per company via `record_contacts`. Triage them on Contacts.
+
 ## Dev setup
 
 ```

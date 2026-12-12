@@ -1,0 +1,23 @@
+<table>
+  <tr>{% if show_company %}<th>Company</th>{% endif %}<th>Person</th><th>Title</th><th>Type</th><th>Deg</th><th>Why</th><th>Status</th><th></th></tr>
+  {% for p in people %}
+  <tr>
+    {% if show_company %}<td><a href="/companies/{{ p.company_domain|urlencode }}">{{ p.company_domain }}</a></td>{% endif %}
+    <td><a href="{{ p.linkedin_url }}" target="_blank" rel="noopener noreferrer">{{ p.full_name }}</a></td>
+    <td>{{ p.title }}</td>
+    <td><span class="chip">{{ p.contact_type.value }}</span></td>
+    <td>{{ p.degree or '–' }}</td>
+    <td class="muted">{{ p.why or '' }}</td>
+    <td><span class="chip {{ 'done' if p.status.value == 'approved' else '' }}">{{ p.status.value }}</span></td>
+    <td>
+      {% for s, label, cls in [('approved', 'Approve', ''), ('skipped', 'Skip', 'danger'), ('found', 'Reset', 'secondary')] if s != p.status.value %}
+      <form method="post" action="/contacts/{{ p.linkedin_id|urlencode }}/status" class="inline">
+        <input type="hidden" name="status" value="{{ s }}"><button class="{{ cls or 'secondary' }}">{{ label }}</button>
+      </form>
+      {% endfor %}
+    </td>
+  </tr>
+  {% else %}
+  <tr><td colspan="8" class="muted">No contacts match.</td></tr>
+  {% endfor %}
+</table>

@@ -15,6 +15,8 @@ from fastapi.templating import Jinja2Templates
 
 from job_outreach.runs.commands import REGISTRY, build_prompt, get_command
 from job_outreach.runs.store import RunStore
+from job_outreach.store import Repo
+from job_outreach.web import research_routes
 
 TEMPLATES = Jinja2Templates(directory=Path(__file__).parent / "templates")
 ALLOWED_HOSTS = frozenset({"localhost", "127.0.0.1", "[::1]"})
@@ -24,8 +26,8 @@ DAILY_BUDGET_USD = 75.0
 SCREENS = [
     ("/", "Today", "G"),
     ("/roles", "Roles", "D"),
-    ("/companies", "Companies", "C"),
-    ("/contacts", "Contacts", "E"),
+    ("/companies", "Companies", None),
+    ("/contacts", "Contacts", None),
     ("/outbox", "Outbox", "F"),
     ("/runs", "Runs", None),
     ("/settings", "Settings", "F"),
@@ -41,6 +43,7 @@ def _host_only(host_header: str) -> str:
 def create_app(
     store: RunStore,
     *,
+    repo: Repo | None = None,
     sse_poll: float = 0.3,
     daily_budget: float = DAILY_BUDGET_USD,
     allowed_hosts: set[str] | frozenset[str] = ALLOWED_HOSTS,
@@ -65,6 +68,8 @@ def create_app(
         return TEMPLATES.TemplateResponse(
             request, template, {"screens": SCREENS, "active": active, **ctx}
         )
+
+    research_routes.register(app, repo, page)
 
     @app.get("/healthz")
     def healthz() -> dict:
