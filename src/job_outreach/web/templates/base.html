@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Job outreach{% endblock %}</title>
+{% block head %}{% endblock %}
+<style>
+  :root { --bg:#f7f7f5; --fg:#1d1d1b; --muted:#6b6b66; --line:#deded8; --accent:#2b5fd9; --ok:#1f7a45; --bad:#b3261e; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.5 system-ui, sans-serif; background:var(--bg); color:var(--fg); display:flex; min-height:100vh; }
+  nav { width:190px; padding:20px 12px; border-right:1px solid var(--line); background:#fff; }
+  nav h1 { font-size:15px; margin:0 8px 16px; }
+  nav a { display:block; padding:6px 10px; border-radius:6px; color:var(--fg); text-decoration:none; }
+  nav a.active { background:#eaf0ff; color:var(--accent); font-weight:600; }
+  main { flex:1; padding:28px 36px; max-width:1000px; }
+  h2 { margin-top:0; }
+  table { width:100%; border-collapse:collapse; background:#fff; border:1px solid var(--line); }
+  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); }
+  th { color:var(--muted); font-weight:600; font-size:13px; }
+  button { font:inherit; padding:6px 14px; border-radius:6px; border:1px solid var(--accent); background:var(--accent); color:#fff; cursor:pointer; }
+  button.secondary { background:#fff; color:var(--accent); }
+  button.danger { background:#fff; color:var(--bad); border-color:var(--bad); }
+  input[type=text] { font:inherit; padding:6px 8px; border:1px solid var(--line); border-radius:6px; }
+  .chip { display:inline-block; padding:1px 8px; border-radius:10px; font-size:12px; background:#eee; }
+  .chip.running { background:#fff3cd; } .chip.done { background:#d9f2e3; color:var(--ok); }
+  .chip.failed { background:#fbe0de; color:var(--bad); } .chip.queued { background:#e3e9ff; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:8px; padding:16px; margin-bottom:16px; }
+  .muted { color:var(--muted); } form.inline { display:inline; }
+  #log { list-style:none; margin:0; padding:0; font:13px/1.45 ui-monospace, monospace; background:#fff; border:1px solid var(--line); border-radius:8px; }
+  #log li { padding:5px 10px; border-bottom:1px solid var(--line); white-space:pre-wrap; word-break:break-word; }
+  #log li .k { display:inline-block; min-width:80px; color:var(--muted); }
+  #log li.tool_use .k { color:var(--accent); } #log li.result .k { color:var(--ok); }
+</style>
+</head>
+<body>
+<nav>
+  <h1>Job outreach</h1>
+  {% for path, label, _ws in screens %}
+  <a href="{{ path }}" class="{{ 'active' if path == active else '' }}">{{ label }}</a>
+  {% endfor %}
+</nav>
+<main>{% block content %}{% endblock %}</main>
+</body>
+</html>

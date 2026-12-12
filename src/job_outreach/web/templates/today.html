@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Today · Job outreach{% endblock %}
+{% block content %}
+<h2>Today</h2>
+<div class="card">
+  <strong>Usage today:</strong> ${{ '%.2f'|format(spent) }} of ${{ '%.0f'|format(budget) }}
+  <span class="muted">(sum of run costs shown on the Runs screen)</span>
+</div>
+<div class="card">
+  <form method="post" action="/runs" class="inline">
+    <input type="hidden" name="command" value="daily">
+    <button type="submit">{{ commands['daily'].label }}</button>
+  </form>
+  <form method="post" action="/runs" class="inline">
+    <input type="hidden" name="command" value="collect-roles">
+    <button type="submit" class="secondary">{{ commands['collect-roles'].label }}</button>
+  </form>
+  <form method="post" action="/runs" style="margin-top:12px">
+    <input type="hidden" name="command" value="research">
+    <input type="text" name="arg" placeholder="stripe.com" required>
+    <button type="submit" class="secondary">{{ commands['research'].label }}</button>
+  </form>
+</div>
+<h3>Recent runs</h3>
+{% include "_runs_table.html" %}
+{% endblock %}
