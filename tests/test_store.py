@@ -376,3 +376,15 @@ def test_failed_upsert_rolls_back_and_second_connection_waits_cleanly(tmp_path):
     assert b.get(Role, "jobright:1") is not None
     a.close()
     b.close()
+
+
+def test_empty_values_do_not_trigger_resets(repo):
+    seed(repo)
+    repo.upsert(
+        EmailAddress,
+        {"person_id": "jane", "address": "jane.doe@stripe.com", "status": "verified"},
+    )
+    c = repo.upsert(Company, {"domain": "stripe.com", "email_pattern": None, "mx_ok": True})
+    assert c.status is CompanyStatus.CONFIRMED
+    e = repo.upsert(EmailAddress, {"person_id": "jane", "address": ""})
+    assert e.status.value == "verified"

@@ -162,9 +162,14 @@ class Repo:
             if db.execute("PRAGMA user_version").fetchone()[0] >= i:
                 db.execute("ROLLBACK")
                 continue
-            migrate(db)
-            db.execute(f"PRAGMA user_version = {i}")
-            db.execute("COMMIT")
+            try:
+                migrate(db)
+                db.execute(f"PRAGMA user_version = {i}")
+                db.execute("COMMIT")
+            except BaseException:
+                db.execute("ROLLBACK")
+                db.close()
+                raise
         return cls(db, now)
 
     @contextlib.contextmanager
@@ -182,7 +187,11 @@ class Repo:
                 self._db.execute("ROLLBACK")
                 raise
             else:
-                self._db.execute("COMMIT")
+                try:
+                    self._db.execute("COMMIT")
+                except BaseException:
+                    self._db.execute("ROLLBACK")
+                    raise
             finally:
                 self._depth = 0
 
@@ -278,16 +287,17 @@ class Repo:
             merged.update({k: v for k, v in data.items() if v is not None and v != ""})
             if cls in (Role, Person) and not merged.get("found_at"):
                 merged["found_at"] = self._ts()
-            if existing and cls is EmailAddress and "address" in data:
-                if data["address"].strip().lower() != existing.address:
+            given = {k: v for k, v in data.items() if v is not None and v != ""}
+            if existing and cls is EmailAddress and "address" in given:
+                if given["address"].strip().lower() != existing.address:
                     merged.update(status=EmailStatus.CANDIDATE, verified_by=None, verified_at=None)
-                    merged.update({k: v for k, v in data.items() if k in _EMAIL_FACTS})
-            if existing and cls is Company and "email_pattern" in data:
-                if data["email_pattern"] != existing.email_pattern:
+                    merged.update({k: v for k, v in given.items() if k in _EMAIL_FACTS})
+            if existing and cls is Company and "email_pattern" in given:
+                if given["email_pattern"] != existing.email_pattern:
                     merged.update(
                         status=CompanyStatus.GUESSED, pattern_evidence=0, pattern_source=None
                     )
-                    merged.update({k: v for k, v in data.items() if k in _PATTERN_FACTS})
+                    merged.update({k: v for k, v in given.items() if k in _PATTERN_FACTS})
             if cls is Message:
                 merged = self._prepare_message(existing, merged)
             entity = from_dict(cls, merged)
