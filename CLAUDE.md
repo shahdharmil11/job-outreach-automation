@@ -4,6 +4,7 @@ Job-outreach pipeline (see README). Owner: Dharmil.
 
 ## Workflow
 - Use the Superpowers skills: brainstorm -> write a plan -> TDD -> verify before claiming done. Do not add other skill libraries.
+
 ## Branching
 - `main` is protected: no direct pushes, no force-push. It only changes through a PR with CI green (ruff + pytest), merged by **squash**.
 - Short-lived branches off the latest `main`, one task each: `feat/<topic>`, `fix/<topic>`, `chore/<topic>`. Delete after merge.
