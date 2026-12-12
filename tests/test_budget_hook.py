@@ -69,3 +69,52 @@ def test_main_fails_closed_on_unexpected_error(capsys):
 
     ok = json.dumps({"tool_name": "t", "tool_input": {"domain": "acme.com"}})
     assert main(ok, Boom()) == 2
+
+
+def _post(tool, tool_input, response=None):
+    return {"tool_name": tool, "tool_input": tool_input, "tool_response": response or {}}
+
+
+def test_record_spend_logs_provider_domain_and_credits(repo):
+    from job_outreach.patterns.hook import record_spend
+
+    assert record_spend(_post("mcp__Hunter__domain_search", {"domain": "acme.com"}), repo)
+    assert record_spend(
+        _post("mcp__Apollo_io__apollo_people_bulk_match", {"domain": "acme.com", "d": [1, 2, 3]}),
+        repo,
+    )
+    assert repo.credits_spent(domain="acme.com", provider="hunter") == 1
+    assert repo.credits_spent(domain="acme.com", provider="apollo") == 3
+
+
+def test_record_spend_unknown_domain_counts_toward_daily_cap(repo):
+    from job_outreach.patterns.hook import record_spend
+
+    assert record_spend(_post("mcp__RocketReach__person_lookup", {"name": "Jane"}), repo)
+    assert repo.credits_spent() == 1
+
+
+def test_record_spend_skips_errors_and_other_tools(repo):
+    from job_outreach.patterns.hook import record_spend
+
+    assert not record_spend(_post("mcp__Hunter__x", {"domain": "a.com"}, {"is_error": True}), repo)
+    assert not record_spend(_post("WebFetch", {"url": "https://a.com"}), repo)
+    assert repo.credits_spent() == 0
+
+
+def test_spend_then_pre_hook_blocks_without_agent_logging(repo):
+    from job_outreach.patterns.hook import record_spend
+
+    for _ in range(2):
+        record_spend(_post("mcp__Hunter__domain_search", {"domain": "acme.com"}), repo)
+    pre = {"tool_name": "mcp__Hunter__domain_search", "tool_input": {"domain": "acme.com"}}
+    assert "acme.com" in decide(pre, repo)
+
+
+def test_main_post_never_blocks(repo, capsys):
+    from job_outreach.patterns.hook import main_post
+
+    ok = json.dumps(_post("mcp__Hunter__domain_search", {"domain": "acme.com"}))
+    assert main_post(ok, repo) == 0
+    assert main_post("not json", repo) == 1
+    assert "log_lookup" in capsys.readouterr().err

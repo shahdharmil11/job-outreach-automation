@@ -31,6 +31,7 @@ def _as_domain(value: str) -> str | None:
 
 FREE_MAIL = frozenset({"gmail.com", "yahoo.com", "outlook.com", "hotmail.com", "icloud.com"})
 _NOT_COMPANY = frozenset({"linkedin.com"})
+UNKNOWN_DOMAIN = "unknown.invalid"  # ledger needs a domain; counts toward the daily cap only
 
 
 def extract_domain(tool_input: dict[str, Any]) -> str | None:
@@ -62,6 +63,49 @@ def decide(payload: dict[str, Any], repo: Repo) -> str | None:
     return None if decision.allowed else decision.reason
 
 
+_PROVIDERS = (("hunter", "hunter"), ("apollo", "apollo"), ("rocketreach", "rocketreach"))
+
+
+def _provider(tool_name: str) -> str | None:
+    lowered = tool_name.lower()
+    return next((p for needle, p in _PROVIDERS if needle in lowered), None)
+
+
+def record_spend(payload: dict[str, Any], repo: Repo) -> bool:
+    """PostToolUse: append the paid lookup to the ledger. Returns False if nothing was logged
+    (not a lookup provider, or the call errored so no credit was spent)."""
+    tool_name = str(payload.get("tool_name", ""))
+    provider = _provider(tool_name)
+    if provider is None:
+        return False
+    response = payload.get("tool_response")
+    if isinstance(response, dict) and response.get("is_error"):
+        return False
+    tool_input = payload.get("tool_input") or {}
+    if not isinstance(tool_input, dict):
+        tool_input = {}
+    repo.append_lookup(
+        {
+            "provider": provider,
+            "domain": extract_domain(tool_input) or UNKNOWN_DOMAIN,
+            "query": tool_name,
+            "credits": _records(tool_input),
+            "result_summary": "auto-logged by PostToolUse hook",
+        }
+    )
+    return True
+
+
+def main_post(stdin_text: str, repo: Repo) -> int:
+    """Never blocks (the call already happened); reports failures on stderr, exit 1."""
+    try:
+        record_spend(json.loads(stdin_text), repo)
+    except Exception as e:
+        print(f"spend hook: could not log lookup ({e}); log it with log_lookup", file=sys.stderr)
+        return 1
+    return 0
+
+
 def main(stdin_text: str, repo: Repo) -> int:
     try:
         reason = decide(json.loads(stdin_text), repo)
@@ -81,7 +125,8 @@ def _cli() -> int:
         if not db.exists():
             # no ledger yet means nothing was ever spent; start one at the project root
             db.parent.mkdir(parents=True, exist_ok=True)
-        return main(sys.stdin.read(), Repo.open(db))
+        run = main_post if "--post" in sys.argv[1:] else main
+        return run(sys.stdin.read(), Repo.open(db))
     except Exception as e:
         print(f"budget hook failed ({e}); blocking", file=sys.stderr)
         return 2
