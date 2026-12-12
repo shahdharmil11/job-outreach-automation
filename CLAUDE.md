@@ -6,7 +6,7 @@ Job-outreach pipeline (see README). Owner: Dharmil.
 - Use the Superpowers skills: brainstorm -> write a plan -> TDD -> verify before claiming done. Do not add other skill libraries.
 
 ## Branching
-- `main` is protected: no direct pushes, no force-push. It only changes through a PR with CI green (ruff + pytest), merged by **squash**.
+- Treat `main` as protected by convention (no GitHub rule yet): no direct pushes, no force-push. It only changes through a PR with CI green (ruff + pytest), merged by **squash**.
 - Short-lived branches off the latest `main`, one task each: `feat/<topic>`, `fix/<topic>`, `chore/<topic>`. Delete after merge.
 - Conventional commits: `feat: ...`, `fix: ...`, `chore: ...`, `docs: ...`, `test: ...`, `refactor: ...`.
 - The PR title follows the same format (it becomes the squash commit). Keep PRs small and focused.
