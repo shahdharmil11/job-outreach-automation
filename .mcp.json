@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "outreach-db": {
+      "command": "uv",
+      "args": ["run", "--quiet", "python", "-m", "job_outreach.mcp_server"],
+      "env": { "OUTREACH_DB": "data/outreach.db" }
+    }
+  }
+}

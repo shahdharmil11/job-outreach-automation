@@ -10,6 +10,14 @@ Planned stages (nothing built yet; this repo currently holds only the dev founda
 4. **Per-company contact lists**: fixed schema, tracked in the "LinkedIn Outreach Tracker" Google Sheet.
 5. **Email sending**: resume PDF from several personal Gmail accounts, with follow-ups from the same sender.
 
+## Data layer
+
+`src/job_outreach/models.py` (validated entities), `store.py` (SQLite `Repo`, all rules enforced),
+`mcp_server.py` (`outreach-db` MCP server, registered in `.mcp.json`). The DB is `data/outreach.db`
+(git-ignored, override with `OUTREACH_DB`). Upserts merge and never overwrite with empty values;
+message status moves only draft -> approved -> sent via `transition_message`; the paid-lookup
+ledger is append-only.
+
 ## Dev setup
 
 ```

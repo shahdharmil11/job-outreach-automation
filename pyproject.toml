@@ -3,10 +3,16 @@ name = "job-outreach"
 version = "0.1.0"
 description = "Job-outreach pipeline: Jobright roles -> LinkedIn research -> email patterns -> contact lists -> email sending."
 requires-python = ">=3.11"
-dependencies = []
+dependencies = [
+    "mcp>=2.3.0",
+]
 
 [dependency-groups]
-dev = ["pytest>=8", "ruff>=0.6"]
+dev = [
+    "anyio>=4.16.0",
+    "pytest>=8",
+    "ruff>=0.6",
+]
 
 [build-system]
 requires = ["hatchling"]
