@@ -205,9 +205,7 @@ class Repo:
     def _save(self, entity: Entity) -> None:
         cls = type(entity)
         cols = [
-            n
-            for n in field_names(cls)
-            if not (cls in _AUTO_ID and n == "id" and entity.id is None)
+            n for n in field_names(cls) if not (cls in _AUTO_ID and n == "id" and entity.id is None)
         ]
         values = [_to_db(getattr(entity, n)) for n in cols]
         if cls not in _AUTO_ID:
