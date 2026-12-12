@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import os
 import queue
+import signal
 import subprocess
 import threading
 import time
@@ -55,6 +57,8 @@ class ClaudeCliRunner:
             proc = subprocess.Popen(
                 build_argv(self.claude_bin, run), cwd=self.cwd, stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1,
+                encoding="utf-8", errors="replace",
+                start_new_session=True,  # own process group so Stop reaches MCP/Bash children
             )  # fmt: skip
         except FileNotFoundError:
             return RunResult(exit_code=127, stderr_tail=f"{self.claude_bin}: command not found")
@@ -63,10 +67,12 @@ class ClaudeCliRunner:
         stderr_buf: list[str] = []
 
         def pump_out() -> None:
-            assert proc.stdout is not None
-            for line in proc.stdout:
-                lines.put(line)
-            lines.put(None)
+            try:
+                assert proc.stdout is not None
+                for line in proc.stdout:
+                    lines.put(line)
+            finally:
+                lines.put(None)
 
         def pump_err() -> None:
             assert proc.stderr is not None
@@ -79,28 +85,63 @@ class ClaudeCliRunner:
             t.start()
 
         stopped = False
-        while True:
-            try:
-                item = lines.get(timeout=0.2)
-            except queue.Empty:
-                item = ""
-            if item is None:
-                break
-            if item:
-                emit(item.rstrip("\n"))
-            if not stopped and should_stop():
-                stopped = True
-                proc.terminate()
-                deadline = time.monotonic() + self.kill_grace
-                while proc.poll() is None and time.monotonic() < deadline:
-                    time.sleep(0.05)
-                if proc.poll() is None:
-                    proc.kill()
-                break
+        try:
+            exited_empty_since: float | None = None
+            while True:
+                try:
+                    item = lines.get(timeout=0.2)
+                except queue.Empty:
+                    item = ""
+                    # claude exited but a grandchild keeps stdout open: don't wait forever
+                    if proc.poll() is not None:
+                        exited_empty_since = exited_empty_since or time.monotonic()
+                        if time.monotonic() - exited_empty_since > 1.0:
+                            break
+                else:
+                    exited_empty_since = None
+                if item is None:
+                    break
+                if item:
+                    emit(item.rstrip("\n"))
+                if not stopped and should_stop():
+                    stopped = True
+                    self._kill_group(proc)
+                    self._drain(lines, emit)  # keep the cost/result line if it was already sent
+                    break
+        finally:
+            if proc.poll() is None:
+                self._kill_group(proc)
         code = proc.wait()
         for t in threads:
             t.join(timeout=1)
         return RunResult(exit_code=code, stopped=stopped, stderr_tail="".join(stderr_buf).strip())
+
+    def _kill_group(self, proc: subprocess.Popen) -> None:
+        self._signal(proc, signal.SIGTERM)
+        deadline = time.monotonic() + self.kill_grace
+        while proc.poll() is None and time.monotonic() < deadline:
+            time.sleep(0.05)
+        if proc.poll() is None:
+            self._signal(proc, signal.SIGKILL)
+
+    @staticmethod
+    def _signal(proc: subprocess.Popen, sig: int) -> None:
+        try:
+            os.killpg(proc.pid, sig)
+        except (ProcessLookupError, PermissionError):
+            pass
+
+    @staticmethod
+    def _drain(lines: queue.Queue, emit: Callable[[str], None]) -> None:
+        while True:
+            try:
+                item = lines.get(timeout=0.3)
+            except queue.Empty:
+                return
+            if item is None:
+                return
+            if item.strip():
+                emit(item.rstrip("\n"))
 
 
 class FakeRunner:

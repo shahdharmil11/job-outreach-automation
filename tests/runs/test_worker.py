@@ -83,3 +83,29 @@ def test_runs_execute_one_at_a_time_in_order(store):
     w.process_next()
     assert store.get_run(a.id).status is RunStatus.DONE
     assert store.get_run(b.id).status is RunStatus.QUEUED
+
+
+def test_malformed_stream_line_does_not_fail_the_run(store):
+    class Weird:
+        def run(self, run, emit, should_stop):
+            emit(json.dumps({"type": "assistant", "message": None}))
+            emit(json.dumps({"type": "result", "total_cost_usd": 0.3, "num_turns": 1}))
+            return RunResult(exit_code=0)
+
+    run = store.create_run("daily", None, model="sonnet")
+    RunWorker(store, Weird()).process_next()
+    assert store.get_run(run.id).status is RunStatus.DONE
+
+
+def test_worker_shutdown_signals_running_run_to_stop(store):
+    run = store.create_run("daily", None, model="sonnet")
+    w = RunWorker(store, FakeRunner(delay=0))
+
+    class Watcher:
+        def run(self, run, emit, should_stop):
+            w._stop.set()  # simulate shutdown arriving mid-run
+            return RunResult(exit_code=-15, stopped=should_stop())
+
+    w.runner = Watcher()
+    w.process_next()
+    assert store.get_run(run.id).status is RunStatus.STOPPED

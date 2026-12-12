@@ -17,7 +17,7 @@ from job_outreach.runs.commands import REGISTRY, build_prompt, get_command
 from job_outreach.runs.store import RunStore
 
 TEMPLATES = Jinja2Templates(directory=Path(__file__).parent / "templates")
-ALLOWED_HOSTS = {"localhost", "127.0.0.1", "[::1]", "testserver"}
+ALLOWED_HOSTS = frozenset({"localhost", "127.0.0.1", "[::1]"})
 DAILY_BUDGET_USD = 75.0
 
 # (path, label, workstream that will fill it in)
@@ -39,7 +39,11 @@ def _host_only(host_header: str) -> str:
 
 
 def create_app(
-    store: RunStore, *, sse_poll: float = 0.3, daily_budget: float = DAILY_BUDGET_USD
+    store: RunStore,
+    *,
+    sse_poll: float = 0.3,
+    daily_budget: float = DAILY_BUDGET_USD,
+    allowed_hosts: set[str] | frozenset[str] = ALLOWED_HOSTS,
 ) -> FastAPI:
     app = FastAPI(title="Job outreach", docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -47,7 +51,7 @@ def create_app(
     async def local_only(request: Request, call_next):
         # Runs can drive the user's signed-in Chrome, so refuse DNS-rebinding and cross-site posts.
         host = request.headers.get("host", "")
-        if _host_only(host) not in ALLOWED_HOSTS:
+        if _host_only(host) not in allowed_hosts:
             return PlainTextResponse("bad host", status_code=400)
         if request.method not in ("GET", "HEAD", "OPTIONS"):
             origin = request.headers.get("origin")
@@ -107,16 +111,7 @@ def create_app(
             build_prompt(command, arg)
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
-        arg_clean = arg.strip() or None
-        existing = next(
-            (
-                r
-                for r in store.list_runs(20)
-                if r.command == command and r.arg == arg_clean and not r.status.terminal
-            ),
-            None,
-        )
-        run = existing or store.create_run(command, arg_clean, model=spec.model)
+        run = store.create_run_if_inactive(command, arg.strip() or None, model=spec.model)
         return RedirectResponse(f"/runs/{run.id}", status_code=303)
 
     @app.get("/runs/{run_id}", response_class=HTMLResponse)

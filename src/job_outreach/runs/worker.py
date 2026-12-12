@@ -5,7 +5,7 @@ from __future__ import annotations
 import threading
 from pathlib import Path
 
-from .events import parse_line
+from .events import RunEvent, parse_line
 from .models import Run, RunStatus
 from .runner import AgentRunner, RunResult
 from .store import RunStore
@@ -45,7 +45,11 @@ class RunWorker:
             if log_file:
                 log_file.write(line + "\n")
                 log_file.flush()
-            for ev in parse_line(line):
+            try:
+                events = parse_line(line)
+            except Exception:  # one odd line must not fail (or orphan) the whole run
+                events = [RunEvent("raw", line[:300])]
+            for ev in events:
                 self.store.append_event(run.id, ev)
                 if ev.kind == "init":
                     outcome["session_id"] = ev.data.get("session_id")
@@ -53,7 +57,9 @@ class RunWorker:
                     outcome.update(ev.data, result_text=ev.summary, has_result=True)
 
         try:
-            result = self.runner.run(run, emit, lambda: self.store.stop_requested(run.id))
+            result = self.runner.run(
+                run, emit, lambda: self._stop.is_set() or self.store.stop_requested(run.id)
+            )
         except Exception as exc:  # a runner bug must not kill the worker thread
             result = RunResult(exit_code=1, stderr_tail=f"runner crashed: {exc!r}")
         finally:

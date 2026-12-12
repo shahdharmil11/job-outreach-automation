@@ -82,3 +82,13 @@ def test_has_active(store):
     assert store.has_active("daily") is False
     store.create_run("daily", None, model="sonnet")
     assert store.has_active("daily") is True
+
+
+def test_create_run_if_inactive_dedupes(store):
+    a = store.create_run_if_inactive("daily", None, model="sonnet")
+    b = store.create_run_if_inactive("daily", None, model="sonnet")
+    c = store.create_run_if_inactive("research", "x.com", model="sonnet")
+    assert a.id == b.id and c.id != a.id
+    store.claim_next()
+    store.finish(a.id, RunStatus.DONE, turns=1, cost_usd=0, session_id=None, error=None)
+    assert store.create_run_if_inactive("daily", None, model="sonnet").id != a.id

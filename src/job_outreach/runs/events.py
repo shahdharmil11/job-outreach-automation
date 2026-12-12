@@ -29,6 +29,12 @@ def _block_text(content: Any) -> str:
     return ""
 
 
+def _blocks(obj: dict) -> list[dict]:
+    message = obj.get("message")
+    content = message.get("content") if isinstance(message, dict) else None
+    return [b for b in content if isinstance(b, dict)] if isinstance(content, list) else []
+
+
 def parse_line(line: str) -> list[RunEvent]:
     line = line.strip()
     if not line:
@@ -51,7 +57,7 @@ def parse_line(line: str) -> list[RunEvent]:
         ]
     if kind == "assistant":
         events = []
-        for block in obj.get("message", {}).get("content", []):
+        for block in _blocks(obj):
             if block.get("type") == "text" and block.get("text", "").strip():
                 events.append(RunEvent("text", _clip(block["text"])))
             elif block.get("type") == "tool_use":
@@ -66,8 +72,7 @@ def parse_line(line: str) -> list[RunEvent]:
         return events
     if kind == "user":
         events = []
-        content = obj.get("message", {}).get("content", [])
-        for block in content if isinstance(content, list) else []:
+        for block in _blocks(obj):
             if block.get("type") == "tool_result":
                 events.append(
                     RunEvent(

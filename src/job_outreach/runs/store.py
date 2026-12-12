@@ -35,6 +35,7 @@ def now() -> str:
 
 class RunStore(Protocol):
     def create_run(self, command: str, arg: str | None, *, model: str) -> Run: ...
+    def create_run_if_inactive(self, command: str, arg: str | None, *, model: str) -> Run: ...
     def get_run(self, run_id: int) -> Run | None: ...
     def list_runs(self, limit: int = 50) -> list[Run]: ...
     def claim_next(self) -> Run | None: ...
@@ -87,6 +88,20 @@ class SqliteRunStore:
         run = self.get_run(cur.lastrowid)
         assert run is not None
         return run
+
+    def create_run_if_inactive(self, command: str, arg: str | None, *, model: str) -> Run:
+        """Atomic check-and-insert: a double click returns the already queued/running run."""
+        with self._lock:
+            row = self._db.execute(
+                "SELECT id FROM runs WHERE command=? AND COALESCE(arg,'')=? AND status IN (?,?) "
+                "ORDER BY id LIMIT 1",
+                (command, arg or "", RunStatus.QUEUED.value, RunStatus.RUNNING.value),
+            ).fetchone()
+            if row:
+                existing = self.get_run(row["id"])
+                assert existing is not None
+                return existing
+            return self.create_run(command, arg, model=model)
 
     def get_run(self, run_id: int) -> Run | None:
         with self._lock:

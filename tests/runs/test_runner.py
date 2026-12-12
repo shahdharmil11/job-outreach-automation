@@ -1,6 +1,9 @@
 import json
+import os
 import stat
 import time
+
+import pytest
 
 from job_outreach.runs.models import Run, RunStatus
 from job_outreach.runs.runner import ClaudeCliRunner, FakeRunner, build_argv
@@ -77,3 +80,25 @@ def test_fake_runner_honours_stop():
     lines: list[str] = []
     res = FakeRunner(delay=0).run(make_run(), lines.append, lambda: True)
     assert res.stopped
+
+
+def test_cli_runner_kills_child_when_emit_raises(tmp_path):
+    pidfile = tmp_path / "pid"
+    exe = script(tmp_path, f"echo $$ > {pidfile}\necho hi\nsleep 30\n")
+
+    def boom(_line):
+        raise RuntimeError("emit failed")
+
+    with pytest.raises(RuntimeError):
+        ClaudeCliRunner(exe, cwd=tmp_path, kill_grace=1).run(make_run(), boom, lambda: False)
+    pid = int(pidfile.read_text())
+    time.sleep(0.3)
+    with pytest.raises(ProcessLookupError):
+        os.kill(pid, 0)
+
+
+def test_cli_runner_does_not_hang_when_grandchild_keeps_stdout_open(tmp_path):
+    exe = script(tmp_path, "echo hi\n(sleep 30 &)\nexit 0\n")
+    t0 = time.monotonic()
+    res = ClaudeCliRunner(exe, cwd=tmp_path).run(make_run(), lambda _l: None, lambda: False)
+    assert res.exit_code == 0 and time.monotonic() - t0 < 10

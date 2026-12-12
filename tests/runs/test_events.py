@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from job_outreach.runs.events import parse_line
 
 
@@ -80,3 +82,17 @@ def test_non_json_and_unknown_lines_become_raw_or_nothing():
     assert ev.kind == "raw"
     assert parse_line("") == []
     assert parse_line(line({"type": "mystery"})) == []
+
+
+@pytest.mark.parametrize(
+    "obj",
+    [
+        {"type": "assistant", "message": None},
+        {"type": "assistant", "message": {"content": "x"}},
+        {"type": "assistant", "message": {"content": [1, None, "s"]}},
+        {"type": "user", "message": {"content": [None, 3]}},
+        {"type": "user", "message": "x"},
+    ],
+)
+def test_malformed_shapes_never_raise(obj):
+    assert isinstance(parse_line(line(obj)), list)

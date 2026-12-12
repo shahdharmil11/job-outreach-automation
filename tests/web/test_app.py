@@ -16,7 +16,8 @@ def store():
 
 @pytest.fixture
 def client(store):
-    return TestClient(create_app(store), follow_redirects=False)
+    app = create_app(store, allowed_hosts={"testserver", "localhost"})
+    return TestClient(app, follow_redirects=False)
 
 
 @pytest.mark.parametrize(
@@ -118,3 +119,9 @@ def test_json_event_payload_is_valid_in_sse(client, store):
     text = client.get(f"/runs/{run.id}/events").text
     data_line = next(ln for ln in text.splitlines() if ln.startswith("data: {"))
     assert json.loads(data_line[6:])["kind"] == "tool_use"
+
+
+def test_testserver_host_not_allowed_by_default(store):
+    c = TestClient(create_app(store))
+    assert c.get("/").status_code == 400
+    assert c.get("/", headers={"host": "localhost:8000"}).status_code == 200
