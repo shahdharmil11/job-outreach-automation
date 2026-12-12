@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import shutil
 from pathlib import Path
 
@@ -11,6 +12,7 @@ import uvicorn
 from job_outreach.runs.runner import AgentRunner, ClaudeCliRunner, FakeRunner
 from job_outreach.runs.store import SqliteRunStore
 from job_outreach.runs.worker import RunWorker
+from job_outreach.store import Repo
 from job_outreach.web.app import create_app
 
 
@@ -28,13 +30,17 @@ def main(argv: list[str] | None = None) -> None:
     runner: AgentRunner = (
         FakeRunner() if args.fake else ClaudeCliRunner(args.claude_bin, cwd=args.repo_root)
     )
+    repo = Repo.open(os.environ.get("OUTREACH_DB") or data / "outreach.db")
     worker = RunWorker(store, runner, log_dir=data / "runs")
     worker.start()
     try:
         # Always loopback: runs can use the signed-in Chrome, never expose this.
-        uvicorn.run(create_app(store), host="127.0.0.1", port=args.port, log_level="info")
+        uvicorn.run(
+            create_app(store, repo=repo), host="127.0.0.1", port=args.port, log_level="info"
+        )
     finally:
         worker.shutdown()
+        repo.close()
 
 
 if __name__ == "__main__":

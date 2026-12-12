@@ -13,12 +13,17 @@ from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, StreamingResponse
 from fastapi.templating import Jinja2Templates
 
+from job_outreach.models import Role, RoleStatus
 from job_outreach.runs.commands import REGISTRY, build_prompt, get_command
 from job_outreach.runs.store import RunStore
+from job_outreach.store import Repo
 
 TEMPLATES = Jinja2Templates(directory=Path(__file__).parent / "templates")
 ALLOWED_HOSTS = frozenset({"localhost", "127.0.0.1", "[::1]"})
 DAILY_BUDGET_USD = 75.0
+
+ROLE_VIEWS = ("new", "kept", "skipped", "all")
+SETTABLE_ROLE_STATUSES = (RoleStatus.NEW.value, RoleStatus.KEPT.value, RoleStatus.SKIPPED.value)
 
 # (path, label, workstream that will fill it in)
 SCREENS = [
@@ -41,6 +46,7 @@ def _host_only(host_header: str) -> str:
 def create_app(
     store: RunStore,
     *,
+    repo: Repo | None = None,
     sse_poll: float = 0.3,
     daily_budget: float = DAILY_BUDGET_USD,
     allowed_hosts: set[str] | frozenset[str] = ALLOWED_HOSTS,
@@ -83,7 +89,7 @@ def create_app(
         )
 
     for path, label, workstream in SCREENS:
-        if workstream and path != "/":
+        if workstream and path not in ("/", "/roles"):
 
             def make(path=path, label=label, workstream=workstream):
                 def screen(request: Request):
@@ -92,6 +98,42 @@ def create_app(
                 return screen
 
             app.get(path, response_class=HTMLResponse)(make())
+
+    @app.get("/roles", response_class=HTMLResponse)
+    def roles(request: Request, status: str = "new", liked: int = 0):
+        view = status if status in ROLE_VIEWS else "new"
+        rows = []
+        if repo is not None:
+            rows = repo.list(Role, status=view if view != "all" else None)
+            if liked:
+                rows = [r for r in rows if r.liked]
+            rows.sort(key=lambda r: (r.score or 0.0, r.posted_at or ""), reverse=True)
+        return page(
+            request,
+            "roles.html",
+            "/roles",
+            roles=rows,
+            view=view,
+            views=ROLE_VIEWS,
+            liked_only=bool(liked),
+            has_repo=repo is not None,
+            collect=REGISTRY["collect-roles"],
+        )
+
+    @app.post("/roles/status")
+    def set_role_status(key: str = Form(...), status: str = Form(...), view: str = Form("")):
+        if repo is None:
+            raise HTTPException(503, "no database attached")
+        if status not in SETTABLE_ROLE_STATUSES:
+            raise HTTPException(400, f"status must be one of {', '.join(SETTABLE_ROLE_STATUSES)}")
+        role = repo.get(Role, key)
+        if role is None:
+            raise HTTPException(404, "no such role")
+        repo.upsert(
+            Role, {"source": role.source, "source_job_id": role.source_job_id, "status": status}
+        )
+        target = f"/roles?status={view}" if view in ROLE_VIEWS and view != "new" else "/roles"
+        return RedirectResponse(target, status_code=303)
 
     @app.get("/runs", response_class=HTMLResponse)
     def runs(request: Request):
