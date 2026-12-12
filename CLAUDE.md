@@ -4,8 +4,13 @@ Job-outreach pipeline (see README). Owner: Dharmil.
 
 ## Workflow
 - Use the Superpowers skills: brainstorm -> write a plan -> TDD -> verify before claiming done. Do not add other skill libraries.
-- One branch per task, then open a PR for review. Never push to `main`. Never force-push.
-- Commits small and focused. Run tests and lint before every commit.
+## Branching
+- `main` is protected: no direct pushes, no force-push. It only changes through a PR with CI green (ruff + pytest), merged by **squash**.
+- Short-lived branches off the latest `main`, one task each: `feat/<topic>`, `fix/<topic>`, `chore/<topic>`. Delete after merge.
+- Conventional commits: `feat: ...`, `fix: ...`, `chore: ...`, `docs: ...`, `test: ...`, `refactor: ...`.
+- The PR title follows the same format (it becomes the squash commit). Keep PRs small and focused.
+- Commit small. Run tests and lint before every commit.
+- Local-first for now; no cloud infrastructure until a later decision.
 
 ## Python (uv + pytest)
 - Python >=3.11, deps via `uv add` / `uv sync`; lockfile `uv.lock` is committed.
