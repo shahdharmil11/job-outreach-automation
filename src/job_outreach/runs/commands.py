@@ -20,6 +20,7 @@ class CommandSpec:
     allowed_tools: tuple[
         str, ...
     ] = ()  # per-command tool allow-list, filled in by later workstreams
+    disallowed_tools: tuple[str, ...] = ()  # hard deny: wins over any settings allow rule
 
 
 # Read-only browser: no click/fill/type/evaluate, so research cannot invite or message anyone.
@@ -28,7 +29,6 @@ RESEARCH_TOOLS = (
     *(_CDP + t for t in ("list_pages", "new_page", "select_page", "navigate_page")),
     *(_CDP + t for t in ("take_snapshot", "wait_for", "close_page")),
     "mcp__research__views_remaining",
-    "mcp__research__reserve_views",
     "mcp__research__research_context",
     "mcp__research__record_contacts",
     "mcp__outreach-db__list_roles",
@@ -38,6 +38,17 @@ RESEARCH_TOOLS = (
     "WebSearch",
     "WebFetch",
 )
+
+RESEARCH_DENIED = (
+    *(
+        _CDP + t
+        for t in (
+            "click", "click_at", "hover", "drag", "fill", "fill_form", "type_text", "press_key",
+            "upload_file", "handle_dialog", "evaluate_script", "emulate",
+        )
+    ),
+    "Bash", "Write", "Edit", "NotebookEdit",
+)  # fmt: skip
 
 REGISTRY: dict[str, CommandSpec] = {
     c.name: c
@@ -50,6 +61,7 @@ REGISTRY: dict[str, CommandSpec] = {
             takes_domain=True,
             max_budget_usd=4.0,
             allowed_tools=RESEARCH_TOOLS,
+            disallowed_tools=RESEARCH_DENIED,
         ),
         CommandSpec("find-pattern", "Find email pattern", takes_domain=True, max_budget_usd=2.0),
         CommandSpec("draft", "Draft outreach"),

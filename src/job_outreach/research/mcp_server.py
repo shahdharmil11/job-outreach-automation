@@ -18,8 +18,9 @@ from job_outreach.research.guard import ViewGuard
 from job_outreach.store import Repo
 
 INSTRUCTIONS = (
-    "Rate limiter and validated writer for LinkedIn research. Call reserve_views before opening "
-    "LinkedIn pages; stop researching when it grants 0. Record people with record_contacts only; "
+    "Budget view and validated writer for LinkedIn research. LinkedIn page views are metered by a "
+    "hook; when a navigation is refused for budget, stop researching. "
+    "Record people with record_contacts only; "
     f"at most {rec.MAX_PEOPLE_PER_COMPANY} per company."
 )
 
@@ -31,12 +32,6 @@ def build_server(repo: Repo, guard: ViewGuard) -> MCPServer:
     def views_remaining() -> dict[str, int]:
         """LinkedIn page views left today and this rolling week."""
         return guard.remaining()
-
-    @mcp.tool()
-    def reserve_views(n: int) -> dict[str, Any]:
-        """Reserve n LinkedIn page views (profile/search pages) BEFORE opening them. Returns how
-        many were granted; if 0, stop and report that the budget is spent."""
-        return {"granted": guard.reserve(n), **guard.remaining()}
 
     @mcp.tool()
     @guarded

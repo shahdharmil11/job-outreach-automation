@@ -36,14 +36,11 @@ def payload(result):
 async def test_tools_listed(server):
     async with Client(server) as c:
         names = {t.name for t in (await c.list_tools()).tools}
-    assert names == {"views_remaining", "reserve_views", "research_context", "record_contacts"}
+    assert names == {"views_remaining", "research_context", "record_contacts"}
 
 
-async def test_reserve_views_stops_at_cap(server):
-    assert payload(await call(server, "reserve_views", {"n": 3}))["granted"] == 3
-    assert payload(await call(server, "reserve_views", {"n": 9}))["granted"] == 2
-    r = payload(await call(server, "views_remaining"))
-    assert r["day"] == 0
+async def test_views_remaining(server):
+    assert payload(await call(server, "views_remaining")) == {"day": 5, "week": 50}
 
 
 async def test_record_contacts_round_trip(server):

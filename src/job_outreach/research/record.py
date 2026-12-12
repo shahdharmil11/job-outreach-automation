@@ -38,9 +38,34 @@ def record_contacts(
         for raw in findings:
             try:
                 candidates.append(normalize_finding(raw, domain))
-            except ValueError as exc:
-                rejected.append({"linkedin_id": None, "name": raw.get("name"), "reason": str(exc)})
+            except (ValueError, AttributeError, TypeError) as exc:
+                rejected.append(
+                    {"linkedin_id": None, "name": str(raw.get("name")), "reason": str(exc)}
+                )
 
+        merged: dict[str, dict[str, Any]] = {}
+        for c in candidates:  # same profile found by several searches: merge, one slot
+            prev = merged.get(c["linkedin_id"], {})
+            best = min(
+                (prev.get("contact_type"), c["contact_type"]),
+                key=lambda t: _PRIORITY[ContactType(t)] if t else 99,
+            )
+            merged[c["linkedin_id"]] = {
+                **prev,
+                **{k: v for k, v in c.items() if v is not None},
+                "contact_type": best,
+            }
+        candidates = list(merged.values())
+        for c in list(candidates):
+            other = repo.get(Person, c["linkedin_id"])
+            if other is not None and other.company_domain != domain:
+                candidates.remove(c)
+                rejected.append(
+                    {
+                        "linkedin_id": c["linkedin_id"],
+                        "reason": f"already stored under {other.company_domain}; not moved",
+                    }
+                )
         updates = [c for c in candidates if c["linkedin_id"] in known]
         fresh = sorted(
             (c for c in candidates if c["linkedin_id"] not in known),

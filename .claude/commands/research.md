@@ -7,7 +7,7 @@ Research the company with domain `$ARGUMENTS` and store who to contact. Use Chro
 
 ## Rules (hard)
 - LinkedIn is read-only: navigate, wait and take snapshots only; never click, type, send invites or messages. Never log in, solve a CAPTCHA or enter a code; if LinkedIn shows a login wall, CAPTCHA or "unusual activity" page, stop and report it.
-- Before opening ANY linkedin.com page, call `reserve_views` (n = pages you are about to open, at most 5 at a time). If it grants fewer than asked, open only that many; if it grants 0, stop and say the budget is spent.
+- Every linkedin.com page load is metered by a hook. If a navigation is refused because the page-view budget is spent, stop and say so (`views_remaining` shows what is left).
 - Write only via `record_contacts`. No emails, no paid lookups (that is /find-pattern).
 - Total budget for this run: at most 12 LinkedIn pages. Keep to the first page of any search.
 

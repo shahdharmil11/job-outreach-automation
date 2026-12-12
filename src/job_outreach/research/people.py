@@ -32,7 +32,10 @@ def linkedin_id_from_url(url: str) -> str:
     segs = [s for s in parts.path.split("/") if s]
     if len(segs) < 2 or segs[0] != "in":
         raise ValueError(f"not a linkedin.com/in/<id> profile url: {url!r}")
-    return unquote(segs[1]).lower()
+    ident = unquote(segs[1]).lower()
+    if "/" in ident or "\\" in ident or not ident.strip():
+        raise ValueError(f"bad linkedin profile id in {url!r}")
+    return ident
 
 
 def split_name(full_name: str) -> tuple[str, str]:
@@ -70,8 +73,8 @@ def _degree(value: Any) -> int | None:
 def normalize_finding(raw: dict[str, Any], company_domain: str) -> dict[str, Any]:
     """Validate one scraped person and shape it as an `upsert_person` payload."""
     for field in ("name", "title", "url"):
-        if not str(raw.get(field) or "").strip():
-            raise ValueError(f"{field}: required")
+        if not isinstance(raw.get(field), str) or not raw[field].strip():
+            raise ValueError(f"{field}: required, must be text")
     linkedin_id = linkedin_id_from_url(raw["url"])
     first, last = split_name(raw["name"])
     degree = _degree(raw.get("degree"))

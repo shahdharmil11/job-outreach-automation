@@ -32,5 +32,18 @@
     "outreach-db",
     "research",
     "chrome-devtools"
-  ]
+  ],
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "mcp__chrome-devtools__(navigate_page|new_page)",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "uv run --quiet python -m job_outreach.research.hook"
+          }
+        ]
+      }
+    ]
+  }
 }

@@ -85,3 +85,33 @@ def test_research_context(repo):
     assert ctx["domain"] == "d.com" and ctx["company"]["name"] == "D"
     assert ctx["people_found"] == 1 and ctx["slots_left"] == MAX_PEOPLE_PER_COMPANY - 1
     assert research_context(repo, "zzz.com")["company"] is None
+
+
+def test_duplicate_in_one_batch_takes_one_slot_and_merges(repo):
+    base = [finding(i) for i in range(MAX_PEOPLE_PER_COMPANY - 2)]
+    record_contacts(repo, {"domain": "e.com", "name": "E"}, base)
+    out = record_contacts(
+        repo,
+        {"domain": "e.com", "name": "E"},
+        [finding(70, degree="2nd"), finding(70, why="same team"), finding(71)],
+    )
+    assert [a["linkedin_id"] for a in out["accepted"]] == ["pat-70", "pat-71"]
+    assert out["rejected"] == []
+    p = repo.get(Person, "pat-70")
+    assert p.degree == 2 and p.why == "same team"
+
+
+def test_person_stored_at_other_company_is_not_moved(repo):
+    record_contacts(repo, {"domain": "f.com", "name": "F"}, [finding(1)])
+    out = record_contacts(repo, {"domain": "g.com", "name": "G"}, [finding(1)])
+    assert out["accepted"] == [] and "already stored under f.com" in out["rejected"][0]["reason"]
+    assert repo.get(Person, "pat-1").company_domain == "f.com"
+
+
+def test_non_string_fields_reject_only_that_entry(repo):
+    out = record_contacts(
+        repo,
+        {"domain": "h.com", "name": "H"},
+        [{"name": 5, "title": ["x"], "url": "https://www.linkedin.com/in/z"}, finding(2)],
+    )
+    assert len(out["accepted"]) == 1 and len(out["rejected"]) == 1

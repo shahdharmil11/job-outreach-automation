@@ -120,3 +120,8 @@ def test_normalize_finding_explicit_type_wins_and_unknown_degree_dropped():
 def test_normalize_finding_missing_fields_raise():
     with pytest.raises(ValueError, match="title"):
         normalize_finding({"name": "A B", "url": "https://www.linkedin.com/in/ab"}, "x.com")
+
+
+def test_linkedin_id_with_slash_is_rejected():
+    with pytest.raises(ValueError):
+        linkedin_id_from_url("https://www.linkedin.com/in/a%2Fb")
