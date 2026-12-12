@@ -86,6 +86,7 @@ def register(
                     "person": person,
                     "company": company,
                     "address": address.address if address else None,
+                    "version": box.version(m),
                     "todo": find_placeholders(m.body) + find_placeholders(m.subject or ""),
                 }
             )
@@ -130,8 +131,8 @@ def register(
         return act(lambda: box.edit(key, subject=subject or None, body=body), "Saved")
 
     @app.post("/outbox/approve")
-    def approve(key: str = Form(...)):
-        return act(lambda: box.approve(key), "Approved")
+    def approve(key: str = Form(...), version: str = Form("")):
+        return act(lambda: box.approve(key, version=version or None), "Approved")
 
     @app.post("/outbox/unapprove")
     def unapprove(key: str = Form(...)):

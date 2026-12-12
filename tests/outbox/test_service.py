@@ -349,13 +349,16 @@ def test_linkedin_batch_returns_only_approved_up_to_the_cap(box, repo, settings)
     assert len(batch) == 2 and all(m.status is MessageStatus.APPROVED for m in batch)
 
 
-def test_mark_linkedin_sent_enforces_cap_and_approval(box, repo, settings):
+def test_queue_stops_at_the_cap_but_marking_a_real_send_always_records(box, repo, settings):
     box._settings = lambda: Settings(**{**settings.__dict__, "linkedin_daily_cap": 1})
     approved_invites(box, repo, 2)
+    queue = box.linkedin_batch()
+    assert [m.key for m in queue] == ["p0:linkedin_invite:0"]
     box.mark_linkedin_sent("p0:linkedin_invite:0")
-    assert repo.get(Message, "p0:linkedin_invite:0").status is MessageStatus.SENT
-    with pytest.raises(ValidationError, match="cap"):
-        box.mark_linkedin_sent("p1:linkedin_invite:0")
+    assert box.linkedin_batch() == []  # cap used: nothing more is offered
+    # a send that already happened must still be recorded, or it would be offered (and sent) again
+    box.mark_linkedin_sent("p1:linkedin_invite:0")
+    assert repo.get(Message, "p1:linkedin_invite:0").status is MessageStatus.SENT
 
 
 def test_mark_linkedin_sent_refuses_drafts_and_email(box, repo):
@@ -368,13 +371,91 @@ def test_mark_linkedin_sent_refuses_drafts_and_email(box, repo):
         box.mark_linkedin_sent("jane:email:0")
 
 
-def test_linkedin_outside_window_is_refused(box, repo, clock):
+def test_linkedin_outside_window_offers_nothing_but_still_records(box, repo, clock):
     approved_invites(box, repo, 1)
     clock.advance(hours=10)
     assert box.linkedin_batch() == []
-    with pytest.raises(ValidationError, match="window"):
-        box.mark_linkedin_sent("p0:linkedin_invite:0")
+    box.mark_linkedin_sent("p0:linkedin_invite:0")  # sent at 16:59, marked at 17:00
+    assert repo.get(Message, "p0:linkedin_invite:0").status is MessageStatus.SENT
 
 
 def test_channel_enum_used(repo):
     assert Channel.EMAIL.value == "email"
+
+
+# --- review findings -----------------------------------------------------------------------------
+
+
+def test_approve_refuses_when_content_changed_since_the_human_looked(box, repo):
+    add_person(repo)
+    box.create_drafts()
+    seen = box.version(repo.get(Message, "jane:email:0"))
+    box.edit("jane:email:0", body="Rewritten by a background run")
+    with pytest.raises(ValidationError, match="changed"):
+        box.approve("jane:email:0", version=seen)
+    assert repo.get(Message, "jane:email:0").status is MessageStatus.DRAFT
+    box.approve("jane:email:0", version=box.version(repo.get(Message, "jane:email:0")))
+
+
+def test_attachment_outside_the_resume_folder_is_refused(box, repo, tmp_path):
+    add_person(repo)
+    box.create_drafts()
+    secret = tmp_path.parent / "tax.pdf"
+    secret.write_bytes(b"%PDF secret")
+    repo.upsert(
+        Message, {"person_id": "jane", "channel": "email", "step": 0, "attachment": str(secret)}
+    )
+    with pytest.raises(ValidationError, match="resume folder"):
+        box.approve("jane:email:0")
+
+
+def test_attachment_inside_the_resume_folder_is_allowed(box, repo, pdf):
+    add_person(repo)
+    box.create_drafts()
+    other = pdf.parent / "resume-ml.pdf"
+    other.write_bytes(b"%PDF other")
+    repo.upsert(
+        Message, {"person_id": "jane", "channel": "email", "step": 0, "attachment": str(other)}
+    )
+    box.approve("jane:email:0")
+    box.send_email("jane:email:0")
+
+
+def test_gmail_5xx_is_an_unknown_outcome_not_a_retryable_failure(box, repo, mail):
+    from job_outreach.outbox.gmail import AmbiguousSend
+
+    key = ready(box, repo)
+    mail.fail_next = AmbiguousSend("Gmail send answered 503")
+    with pytest.raises(ValidationError, match="unknown"):
+        box.send_email(key)
+    assert key in box.unfinished_sends()
+
+
+def test_resolve_as_sent_keeps_the_thread_id_and_ignores_later_bounce(box, repo, mail):
+    from job_outreach.models import EmailAddress
+
+    key = ready(box, repo)
+    mail.fail_next = TimeoutError("boom")
+    with pytest.raises(ValidationError):
+        box.send_email(key)
+    repo.upsert(
+        EmailAddress,
+        {
+            "person_id": "jane",
+            "address": "jane.doe@stripe.com",
+            "origin": "derived",
+            "status": "bounced",
+        },
+    )
+    box.resolve_unfinished(key, was_sent=True, thread_id="T-real")
+    m = repo.get(Message, key)
+    assert m.status is MessageStatus.SENT and m.gmail_thread_id == "T-real"
+    assert box.unfinished_sends() == []
+
+
+def test_resolve_as_sent_when_already_recorded_just_clears_the_flag(box, repo, mail):
+    key = ready(box, repo)
+    box._journal.begin(key, "t")
+    repo.transition_message(key, MessageStatus.SENT, gmail_thread_id="T1")
+    box.resolve_unfinished(key, was_sent=True)
+    assert box.unfinished_sends() == []

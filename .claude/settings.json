@@ -47,6 +47,15 @@
             "command": "cd \"$CLAUDE_PROJECT_DIR\" && uv run --quiet python -m job_outreach.research.hook || exit 2"
           }
         ]
+      },
+      {
+        "matcher": "mcp__claude-in-chrome__(navigate|tabs_create_mcp)",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && uv run --quiet python -m job_outreach.outbox.hook || exit 2"
+          }
+        ]
       }
     ],
     "PostToolUse": [

@@ -7,6 +7,7 @@ touches messages already in `approved`. Every send is re-checked (window, caps, 
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import json
 import threading
 import time
@@ -232,6 +233,26 @@ class OutboxService:
             report.created.append(msg.key)
         return report
 
+    @staticmethod
+    def version(msg: Message) -> str:
+        """Fingerprint of everything an approval covers. The Approve button carries the one the
+        human saw, so a background edit between viewing and clicking cannot be approved unseen."""
+        parts = (msg.subject, msg.body, msg.attachment, msg.sender_account)
+        return hashlib.sha256(json.dumps(parts).encode()).hexdigest()[:16]
+
+    @staticmethod
+    def _attachment(msg: Message, settings: Settings) -> Path | None:
+        """The PDF to attach. A custom one must live in the same folder as the resume setting."""
+        if msg.attachment is None:
+            return Path(settings.resume_path) if msg.step == 0 else None
+        folder = Path(settings.resume_path).resolve().parent
+        path = Path(msg.attachment).resolve()
+        if not path.is_relative_to(folder):
+            raise ValidationError(
+                f"{msg.key}: attachment {msg.attachment} is outside the resume folder {folder}"
+            )
+        return path
+
     # --- editing and approval (human actions) ------------------------------------------------
 
     def edit(self, key: str, *, subject: str | None = None, body: str | None = None) -> Message:
@@ -243,9 +264,11 @@ class OutboxService:
             data["body"] = body
         return self._repo.upsert(Message, data)
 
-    def approve(self, key: str) -> Message:
+    def approve(self, key: str, *, version: str | None = None) -> Message:
         settings = self._settings()
         msg = self._message(key)
+        if version is not None and version != self.version(msg):
+            raise ValidationError(f"{key}: it changed since you opened this page; review it again")
         for label, text in (("subject", msg.subject or ""), ("body", msg.body)):
             found = find_placeholders(text)
             if found:
@@ -254,12 +277,9 @@ class OutboxService:
             validate_linkedin_invite(msg.body)
         if msg.channel is Channel.EMAIL:
             settings.sender(msg.sender_account or "")
-            if msg.step == 0:
-                resume = Path(msg.attachment or settings.resume_path)
-                if not resume.is_file():
-                    raise ValidationError(
-                        f"{key}: resume not found at {resume}; set it in Settings"
-                    )
+            resume = self._attachment(msg, settings)
+            if resume is not None and not resume.is_file():
+                raise ValidationError(f"{key}: resume not found at {resume}; set it in Settings")
         return self._repo.transition_message(key, MessageStatus.APPROVED)
 
     def unapprove(self, key: str) -> Message:
@@ -289,15 +309,30 @@ class OutboxService:
     def unfinished_sends(self) -> list[str]:
         return self._journal.pending()
 
-    def resolve_unfinished(self, key: str, *, was_sent: bool) -> None:
+    def resolve_unfinished(self, key: str, *, was_sent: bool, thread_id: str | None = None) -> str:
         """After checking Gmail's Sent folder by hand: record what actually happened."""
         if key not in self._journal.pending():
             raise ValidationError(f"{key} has no unfinished send")
+        note = "Recorded"
         if was_sent:
-            self._repo.transition_message(key, MessageStatus.SENT)
+            msg = self._message(key)
+            if msg.status is MessageStatus.APPROVED:
+                self._repo.transition_message(
+                    key, MessageStatus.SENT, gmail_thread_id=thread_id, record_only=True
+                )
+                if not thread_id and msg.step == 0:
+                    note = (
+                        "Recorded as sent; with no Gmail thread id, no follow-ups will be drafted"
+                    )
+            elif msg.status is not MessageStatus.SENT:
+                note = (
+                    f"Cleared, but the row is {msg.status.value} so it is not recorded as sent; "
+                    "fix it by hand"
+                )
             self._journal.done(key, self._ts())
         else:
             self._journal.cancel(key, self._ts())
+        return note
 
     def _precheck(self, msg: Message, settings: Settings) -> None:
         now = self._now()
@@ -392,7 +427,7 @@ class OutboxService:
             thread_id = first.gmail_thread_id
             references = [t.rfc_message_id for t in thread if t.rfc_message_id]
             in_reply_to = references[-1] if references else None
-        resume = msg.attachment or (settings.resume_path if msg.step == 0 else None)
+        resume = self._attachment(msg, settings)
         raw = build_email(
             sender=f"{sender.display_name} <{sender.email}>"
             if sender.display_name
@@ -400,7 +435,7 @@ class OutboxService:
             to=address.address,
             subject=msg.subject or "",
             body=msg.body,
-            pdf=Path(resume) if resume else None,
+            pdf=resume,
             in_reply_to=in_reply_to,
             references=references,
         )
@@ -504,15 +539,12 @@ class OutboxService:
         return {"items": rows, "remaining_today": self.linkedin_remaining()}
 
     def mark_linkedin_sent(self, key: str) -> Message:
-        settings, now = self._settings(), self._now()
+        """Record a LinkedIn message that was just sent. This is a record of a fact, so it checks
+        approval only; the window and caps gate what `linkedin_queue` offers. Refusing here would
+        leave a sent message approved and get it offered, and sent, again."""
         msg = self._message(key)
         if msg.channel not in _LINKEDIN:
             raise ValidationError(f"{key}: not a LinkedIn message")
         if msg.status is not MessageStatus.APPROVED:
             raise ValidationError(f"{key}: only approved messages are sent (it is {msg.status})")
-        if not limits.in_window(now, settings):
-            raise ValidationError(f"{key}: outside the send window")
-        every = [m for m in self._all() if m.channel in _LINKEDIN]
-        if limits.linkedin_capacity(every, now, settings) <= 0:
-            raise ValidationError(f"{key}: the LinkedIn daily or weekly cap is reached")
         return self._repo.transition_message(key, MessageStatus.SENT)

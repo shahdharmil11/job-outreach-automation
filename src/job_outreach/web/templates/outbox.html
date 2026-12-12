@@ -8,6 +8,7 @@
 <div class="card" style="border-color:var(--bad)">
   <b>Unknown outcome:</b> sending {{ key }} may or may not have gone out. Check the Sent folder in Gmail, then say what happened. It will not be re-sent automatically.
   <form method="post" action="/outbox/resolve" class="inline"><input type="hidden" name="key" value="{{ key }}">
+    <input type="text" name="thread_id" placeholder="Gmail thread id (optional)">
     <button name="was_sent" value="yes" class="secondary">It was sent</button>
     <button name="was_sent" value="no" class="danger">It was not sent</button></form>
 </div>
@@ -38,6 +39,7 @@
     <b>{{ r.person.full_name }}</b> <span class="muted">· {{ r.person.title }} · <a href="/companies/{{ r.person.company_domain|urlencode }}">{{ r.person.company_domain }}</a> · {{ m.channel.value }} step {{ m.step }}</span>
     <br><span class="muted">
       {% if m.channel.value == 'email' %}to {{ r.address or 'no address' }} · from {{ m.sender_account }}{% else %}sent by Claude in Chrome from your signed-in LinkedIn{% endif %}
+      {% if m.channel.value == 'email' and m.step == 0 %}· attaches {{ m.attachment or 'the resume from Settings' }}{% elif m.attachment %}· attaches {{ m.attachment }}{% endif %}
       {% if m.sent_at %}· sent {{ m.sent_at[:16] }}{% endif %}
     </span>
   </p>
@@ -50,7 +52,7 @@
     <button class="secondary">Save edits{{ ' (sends it back to draft)' if m.status.value == 'approved' }}</button>
   </form>
   <form method="post" action="/outbox/{{ 'unapprove' if m.status.value == 'approved' else 'approve' }}" class="inline">
-    <input type="hidden" name="key" value="{{ m.key }}"><button>{{ 'Back to draft' if m.status.value == 'approved' else 'Approve' }}</button></form>
+    <input type="hidden" name="key" value="{{ m.key }}"><input type="hidden" name="version" value="{{ r.version }}"><button>{{ 'Back to draft' if m.status.value == 'approved' else 'Approve' }}</button></form>
   {% if m.status.value == 'approved' and m.channel.value == 'email' %}
   <form method="post" action="/outbox/send" class="inline"><input type="hidden" name="key" value="{{ m.key }}"><button>Send now</button></form>
   {% endif %}

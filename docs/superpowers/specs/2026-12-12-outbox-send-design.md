@@ -33,3 +33,13 @@ and the MCP records the send (caps re-checked there).
 - Follow-up threading: same `threadId`, `In-Reply-To`/`References` from the thread's last message,
   `Re: <subject>`. Reply detection reads the thread before each follow-up.
 - Settings are a JSON file (`data/outbox-settings.json`); tokens live in `secrets/gmail/<sender>.json`.
+
+## Review findings addressed (Opus pass)
+- A browser agent could open the local app and click Approve/Send: a PreToolUse hook now blocks Claude in
+  Chrome from loopback and `file:` URLs. Residual risk: the hook sees URL arguments, not typed address-bar
+  input; `/send` also has no shell and no page scripting. Keep the app tab out of the agent's tab group.
+- Gmail 5xx on send is an unknown outcome (journal stays pending), not a retryable failure.
+- Approve carries a content fingerprint; a change since the page loaded is refused.
+- Custom attachments must sit in the resume folder, and the card shows what is attached.
+- LinkedIn `mark_linkedin_sent` records a fact (approval check only); window and caps gate the queue.
+- Resolving an unknown send as "sent" records it without re-running send checks and accepts a thread id.

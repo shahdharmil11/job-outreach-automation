@@ -23,6 +23,10 @@ _TOKEN_URL = "https://oauth2.googleapis.com/token"
 _API = "https://gmail.googleapis.com/gmail/v1/users/me"
 
 
+class AmbiguousSend(Exception):
+    """Gmail answered 5xx: the message may or may not have been accepted. Never retry blindly."""
+
+
 @dataclass(frozen=True)
 class SentMail:
     message_id: str
@@ -70,13 +74,15 @@ class GmailClient:
         return data["access_token"]
 
     @staticmethod
-    def _json(resp: httpx.Response, what: str) -> dict:
+    def _json(resp: httpx.Response, what: str, *, ambiguous_5xx: bool = False) -> dict:
         if resp.status_code >= 400:
             try:
                 detail = resp.json().get("error")
                 detail = detail.get("message") if isinstance(detail, dict) else detail
             except ValueError:
                 detail = resp.text[:200]
+            if ambiguous_5xx and resp.status_code >= 500:
+                raise AmbiguousSend(f"Gmail {what} answered {resp.status_code}: {detail}")
             raise RuntimeError(f"Gmail {what} failed ({resp.status_code}): {detail}")
         return resp.json()
 
@@ -88,7 +94,7 @@ class GmailClient:
         if thread_id:
             body["threadId"] = thread_id
         resp = self._http.post(f"{_API}/messages/send", json=body, headers=self._auth(sender_id))
-        data = self._json(resp, "send")
+        data = self._json(resp, "send", ambiguous_5xx=True)
         return SentMail(message_id=data["id"], thread_id=data["threadId"])
 
     def thread_messages(self, sender_id: str, thread_id: str) -> list[ThreadMessage]:

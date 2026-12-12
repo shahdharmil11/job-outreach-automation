@@ -163,3 +163,16 @@ def test_fake_client_records_sends_and_threads():
         first.rfc_message_id,
         second.rfc_message_id,
     ]
+
+
+def test_5xx_on_send_is_ambiguous_not_a_definite_refusal(tmp_path):
+    from job_outreach.outbox.gmail import AmbiguousSend
+
+    def handler(req):
+        if req.url.host == "oauth2.googleapis.com":
+            return httpx.Response(200, json={"access_token": "t", "expires_in": 3600})
+        return httpx.Response(503, json={"error": {"message": "backend error"}})
+
+    with pytest.raises(AmbiguousSend) as exc:
+        make_client(tmp_path, handler).send("a", b"x", thread_id=None)
+    assert not isinstance(exc.value, RuntimeError)
