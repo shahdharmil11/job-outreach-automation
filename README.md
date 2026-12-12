@@ -27,6 +27,13 @@ and saves them (`src/job_outreach/roles/`). One-time setup: Chrome 144+, open
 `chrome://inspect/#remote-debugging` and enable remote debugging. Keep/Skip on the Roles screen
 only change `status`; re-collecting never resets it.
 
+## Research (hiring managers, team, connections)
+
+`/research <domain>` (button on Companies) reads LinkedIn through Chrome DevTools MCP in your signed-in
+Chrome (Chrome 144+, enable remote debugging at `chrome://inspect/#remote-debugging`). It is read-only
+(no clicks or typing), reserves each page view from a budget (60/day, 250/week, `research` MCP,
+`data/research.db`) and stores up to 10 people per company via `record_contacts`. Triage them on Contacts.
+
 ## Dev setup
 
 ```

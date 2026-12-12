@@ -17,6 +17,7 @@ from job_outreach.models import Role, RoleStatus
 from job_outreach.runs.commands import REGISTRY, build_prompt, get_command
 from job_outreach.runs.store import RunStore
 from job_outreach.store import Repo
+from job_outreach.web import research_routes
 
 TEMPLATES = Jinja2Templates(directory=Path(__file__).parent / "templates")
 ALLOWED_HOSTS = frozenset({"localhost", "127.0.0.1", "[::1]"})
@@ -29,8 +30,8 @@ SETTABLE_ROLE_STATUSES = (RoleStatus.NEW.value, RoleStatus.KEPT.value, RoleStatu
 SCREENS = [
     ("/", "Today", "G"),
     ("/roles", "Roles", "D"),
-    ("/companies", "Companies", "C"),
-    ("/contacts", "Contacts", "E"),
+    ("/companies", "Companies", None),
+    ("/contacts", "Contacts", None),
     ("/outbox", "Outbox", "F"),
     ("/runs", "Runs", None),
     ("/settings", "Settings", "F"),
@@ -71,6 +72,8 @@ def create_app(
         return TEMPLATES.TemplateResponse(
             request, template, {"screens": SCREENS, "active": active, **ctx}
         )
+
+    research_routes.register(app, repo, page)
 
     @app.get("/healthz")
     def healthz() -> dict:

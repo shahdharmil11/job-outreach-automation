@@ -43,6 +43,8 @@ def build_argv(claude_bin: str, run: Run) -> list[str]:
         argv += ["--tools", ",".join(spec.builtin_tools)]
     if spec.allowed_tools:
         argv += ["--allowedTools", *spec.allowed_tools]
+    if spec.disallowed_tools:
+        argv += ["--disallowedTools", *spec.disallowed_tools]
     return argv
 
 

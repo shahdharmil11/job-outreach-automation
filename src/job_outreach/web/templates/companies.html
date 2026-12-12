@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Companies · Job outreach{% endblock %}
+{% block content %}
+<h2>Companies</h2>
+<form method="post" action="/runs" class="card">
+  <input type="hidden" name="command" value="research">
+  <input type="text" name="arg" placeholder="company domain, e.g. stripe.com" size="30" required>
+  <button>Research company</button>
+  <span class="muted">Reads LinkedIn in your Chrome; up to {{ cap }} people per company.</span>
+</form>
+<table>
+  <tr><th>Company</th><th>Domain</th><th>People</th><th>Email pattern</th><th></th></tr>
+  {% for c, n in rows %}
+  <tr>
+    <td><a href="/companies/{{ c.domain|urlencode }}">{{ c.name }}</a></td>
+    <td>{{ c.domain }}</td>
+    <td>{{ n }}</td>
+    <td>{% if c.email_pattern %}<code>{{ c.email_pattern }}</code> <span class="chip">{{ c.status.value }}</span>{% else %}<span class="muted">–</span>{% endif %}</td>
+    <td>
+      <form method="post" action="/runs" class="inline">
+        <input type="hidden" name="command" value="research">
+        <input type="hidden" name="arg" value="{{ c.domain }}">
+        <button class="secondary">{{ 'Re-research' if n else 'Research' }}</button>
+      </form>
+    </td>
+  </tr>
+  {% else %}
+  <tr><td colspan="5" class="muted">No companies yet. Collect roles first, or research a domain above.</td></tr>
+  {% endfor %}
+</table>
+{% endblock %}

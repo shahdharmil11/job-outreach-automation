@@ -30,7 +30,7 @@ def main(argv: list[str] | None = None) -> None:
     runner: AgentRunner = (
         FakeRunner() if args.fake else ClaudeCliRunner(args.claude_bin, cwd=args.repo_root)
     )
-    repo = Repo.open(os.environ.get("OUTREACH_DB") or data / "outreach.db")
+    repo = Repo.open(os.environ.get("OUTREACH_DB", data / "outreach.db"))
     worker = RunWorker(store, runner, log_dir=data / "runs")
     worker.start()
     try:

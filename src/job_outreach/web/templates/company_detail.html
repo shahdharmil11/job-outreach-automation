@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}{{ company.name }} · Job outreach{% endblock %}
+{% block content %}
+<p><a href="/companies">&larr; Companies</a></p>
+<h2>{{ company.name }} <span class="muted">{{ company.domain }}</span></h2>
+<div class="card">
+  {% if company.linkedin_url %}<a href="{{ company.linkedin_url }}" target="_blank" rel="noopener noreferrer">LinkedIn page</a> · {% endif %}
+  Email pattern: {% if company.email_pattern %}<code>{{ company.email_pattern }}</code> ({{ company.status.value }}){% else %}<span class="muted">not found yet</span>{% endif %}
+  <form method="post" action="/runs" class="inline" style="float:right">
+    <input type="hidden" name="command" value="research"><input type="hidden" name="arg" value="{{ company.domain }}">
+    <button>Research again</button>
+  </form>
+</div>
+{% set show_company = false %}
+{% include "_people_table.html" %}
+{% endblock %}

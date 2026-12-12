@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Contacts · Job outreach{% endblock %}
+{% block content %}
+<h2>Contacts</h2>
+<form method="get" class="card">
+  <select name="status"><option value="">any status</option>{% for s in statuses %}<option value="{{ s.value }}" {{ 'selected' if s.value == f_status }}>{{ s.value }}</option>{% endfor %}</select>
+  <select name="type"><option value="">any type</option>{% for t in types %}<option value="{{ t.value }}" {{ 'selected' if t.value == f_type }}>{{ t.value }}</option>{% endfor %}</select>
+  <input type="text" name="company" value="{{ f_company }}" placeholder="company domain">
+  <button class="secondary">Filter</button>
+</form>
+{% set show_company = true %}
+{% include "_people_table.html" %}
+{% endblock %}
