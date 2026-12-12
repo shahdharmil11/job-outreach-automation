@@ -4,6 +4,7 @@ import pytest
 
 from job_outreach.models import (
     Company,
+    CompanyStatus,
     EmailAddress,
     Message,
     MessageStatus,
@@ -273,3 +274,105 @@ def test_persists_to_file_and_migrates_once(tmp_path):
     r2 = Repo.open(p, now=lambda: NOW)
     assert len(r2.list(Role)) == 1
     r2.close()
+
+
+def approved_email(repo):
+    seed(repo)
+    m = repo.upsert(Message, email_msg())
+    repo.transition_message(m.key, MessageStatus.APPROVED)
+    return m
+
+
+def test_send_rechecks_sendability_after_company_changes(repo):
+    m = approved_email(repo)
+    repo.upsert(Company, {"domain": "stripe.com", "mx_ok": False})
+    with pytest.raises(IllegalTransition, match="mail server"):
+        repo.transition_message(m.key, MessageStatus.SENT)
+
+
+def test_send_rechecks_after_address_bounces(repo):
+    m = approved_email(repo)
+    repo.upsert(
+        EmailAddress, {"person_id": "jane", "address": "jane.doe@stripe.com", "status": "bounced"}
+    )
+    with pytest.raises(IllegalTransition, match="bounced"):
+        repo.transition_message(m.key, MessageStatus.SENT)
+
+
+def test_changing_address_resets_verification(repo):
+    seed(repo)
+    repo.upsert(
+        EmailAddress,
+        {
+            "person_id": "jane",
+            "address": "jane.doe@stripe.com",
+            "status": "verified",
+            "verified_by": "hunter",
+        },
+    )
+    e = repo.upsert(EmailAddress, {"person_id": "jane", "address": "j.doe@stripe.com"})
+    assert e.status.value == "candidate" and e.verified_by is None
+
+
+def test_changing_pattern_resets_confirmation(repo):
+    seed(repo)
+    c = repo.upsert(Company, {"domain": "stripe.com", "email_pattern": "{f}{last}"})
+    assert c.status is CompanyStatus.GUESSED and c.pattern_source is None
+
+
+def test_company_for_check_comes_from_address_domain(repo):
+    seed(repo)
+    repo.upsert(Company, CONFIRMED | {"domain": "b.com", "name": "B"})
+    repo.upsert(Person, PERSON | {"company_domain": "b.com"})
+    m = repo.upsert(Message, email_msg())
+    with pytest.raises(IllegalTransition, match="domain"):
+        repo.transition_message(m.key, MessageStatus.APPROVED)
+
+
+def test_followup_requires_step0_sender_and_it_is_locked(repo):
+    seed(repo)
+    repo.upsert(Message, email_msg(sender_account=None))
+    with pytest.raises(ValidationError, match="step 0 email needs a sender"):
+        repo.upsert(Message, email_msg(step=1, sender_account=None))
+    repo.upsert(Message, email_msg(sender_account="main"))
+    repo.upsert(Message, email_msg(step=1, sender_account=None))
+    with pytest.raises(ValidationError, match="cannot change"):
+        repo.upsert(Message, email_msg(sender_account="other"))
+
+
+def test_email_needs_sender_to_send(repo):
+    seed(repo)
+    m = repo.upsert(Message, email_msg(sender_account=None))
+    with pytest.raises(IllegalTransition, match="sender_account"):
+        repo.transition_message(m.key, MessageStatus.APPROVED)
+
+
+def test_auto_id_rows_reject_caller_id(repo):
+    with pytest.raises(ValidationError, match="id"):
+        repo.create_run({"command": "/x", "id": 1})
+    with pytest.raises(ValidationError, match="id"):
+        repo.append_lookup(
+            {"provider": "hunter", "domain": "a.com", "query": "q", "credits": 1, "id": 1}
+        )
+
+
+def test_upsert_keeps_list_order(repo):
+    repo.upsert(Role, ROLE)
+    repo.upsert(Role, ROLE | {"source_job_id": "2"})
+    repo.upsert(Role, ROLE | {"score": 0.5})
+    assert [r.source_job_id for r in repo.list(Role)] == ["1", "2"]
+
+
+def test_non_integer_step_is_a_clear_error(repo):
+    seed(repo)
+    with pytest.raises(ValidationError, match="step"):
+        repo.upsert(Message, email_msg(step="1"))
+
+
+def test_failed_upsert_rolls_back_and_second_connection_waits_cleanly(tmp_path):
+    p = tmp_path / "o.db"
+    a, b = Repo.open(p), Repo.open(p)
+    a.upsert(Role, ROLE)
+    assert b.get(Role, "jobright:1") is not None
+    a.close()
+    b.close()

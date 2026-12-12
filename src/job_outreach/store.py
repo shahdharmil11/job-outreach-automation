@@ -6,12 +6,13 @@ Message lifecycle (status, sent_at, gmail_thread_id) changes only via `transitio
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import sqlite3
 import threading
 import types
 import typing
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
@@ -83,6 +84,8 @@ _RUN_MOVES: dict[RunStatus, set[RunStatus]] = {
     RunStatus.STOPPED: set(),
 }
 _RUN_TERMINAL = {RunStatus.DONE, RunStatus.FAILED, RunStatus.STOPPED}
+_EMAIL_FACTS = {"status", "verified_by", "verified_at"}
+_PATTERN_FACTS = {"status", "pattern_evidence", "pattern_source"}
 _RUN_IMMUTABLE = {"id", "command", "started_at"}
 
 
@@ -138,6 +141,7 @@ class Repo:
         self._db = db
         self._now = now
         self._lock = threading.RLock()
+        self._depth = 0
 
     @classmethod
     def open(
@@ -154,11 +158,33 @@ class Repo:
             db.execute("PRAGMA journal_mode = WAL")
         version = db.execute("PRAGMA user_version").fetchone()[0]
         for i, migrate in enumerate(_MIGRATIONS[version:], start=version + 1):
-            db.execute("BEGIN")
+            db.execute("BEGIN IMMEDIATE")
+            if db.execute("PRAGMA user_version").fetchone()[0] >= i:
+                db.execute("ROLLBACK")
+                continue
             migrate(db)
             db.execute(f"PRAGMA user_version = {i}")
             db.execute("COMMIT")
         return cls(db, now)
+
+    @contextlib.contextmanager
+    def _tx(self) -> Iterator[None]:
+        """Serialise read-modify-write across threads and processes (BEGIN IMMEDIATE)."""
+        with self._lock:
+            if self._depth:
+                yield
+                return
+            self._db.execute("BEGIN IMMEDIATE")
+            self._depth = 1
+            try:
+                yield
+            except BaseException:
+                self._db.execute("ROLLBACK")
+                raise
+            else:
+                self._db.execute("COMMIT")
+            finally:
+                self._depth = 0
 
     def close(self) -> None:
         self._db.close()
@@ -204,16 +230,21 @@ class Repo:
 
     def _save(self, entity: Entity) -> None:
         cls = type(entity)
-        cols = [
-            n for n in field_names(cls) if not (cls in _AUTO_ID and n == "id" and entity.id is None)
-        ]
+        cols = [n for n in field_names(cls) if not (cls in _AUTO_ID and n == "id")]
         values = [_to_db(getattr(entity, n)) for n in cols]
         if cls not in _AUTO_ID:
             cols.insert(0, "key")
             values.insert(0, entity.key)  # type: ignore[attr-defined]
         marks = ", ".join("?" * len(cols))
+        table = _TABLES[cls]
+        if cls in _AUTO_ID:
+            self._db.execute(f"INSERT INTO {table} ({', '.join(cols)}) VALUES ({marks})", values)
+            return
+        sets = ", ".join(f"{c} = excluded.{c}" for c in cols if c != "key")
         self._db.execute(
-            f"INSERT OR REPLACE INTO {_TABLES[cls]} ({', '.join(cols)}) VALUES ({marks})", values
+            f"INSERT INTO {table} ({', '.join(cols)}) VALUES ({marks}) "
+            f"ON CONFLICT(key) DO UPDATE SET {sets}",
+            values,
         )
 
     def _key_for(self, cls: type[Entity], data: dict[str, Any]) -> str:
@@ -240,13 +271,23 @@ class Repo:
                 raise ValidationError(
                     f"{', '.join(bad)}: cannot be set by upsert; use transition_message"
                 )
-        with self._lock:
+        with self._tx():
             key = self._key_for(cls, data)
             existing = self.get(cls, key)
             merged = dataclasses.asdict(existing) if existing else {}
             merged.update({k: v for k, v in data.items() if v is not None and v != ""})
             if cls in (Role, Person) and not merged.get("found_at"):
                 merged["found_at"] = self._ts()
+            if existing and cls is EmailAddress and "address" in data:
+                if data["address"].strip().lower() != existing.address:
+                    merged.update(status=EmailStatus.CANDIDATE, verified_by=None, verified_at=None)
+                    merged.update({k: v for k, v in data.items() if k in _EMAIL_FACTS})
+            if existing and cls is Company and "email_pattern" in data:
+                if data["email_pattern"] != existing.email_pattern:
+                    merged.update(
+                        status=CompanyStatus.GUESSED, pattern_evidence=0, pattern_source=None
+                    )
+                    merged.update({k: v for k, v in data.items() if k in _PATTERN_FACTS})
             if cls is Message:
                 merged = self._prepare_message(existing, merged)
             entity = from_dict(cls, merged)
@@ -277,17 +318,30 @@ class Repo:
             raise ValidationError(
                 f"message {existing.key} is {existing.status.value}; it can no longer be edited"
             )
-        if merged["channel"] in (Channel.EMAIL, "email") and merged["step"] > 0:
-            first = self.get(Message, f"{merged['person_id']}:email:0")
-            if first is None:
-                raise ValidationError("a follow-up needs a step 0 email for the same person first")
-            if first.sender_account:
+        step = merged.get("step")
+        if merged["channel"] in (Channel.EMAIL, "email") and isinstance(step, int):
+            if step > 0:
+                first = self.get(Message, f"{merged['person_id']}:email:0")
+                if first is None:
+                    raise ValidationError(
+                        "a follow-up needs a step 0 email for the same person first"
+                    )
+                if not first.sender_account:
+                    raise ValidationError(
+                        "the step 0 email needs a sender_account before follow-ups"
+                    )
                 if merged.get("sender_account") in (None, first.sender_account):
                     merged["sender_account"] = first.sender_account
                 else:
                     raise ValidationError(
                         f"sender_account: follow-ups must come from {first.sender_account!r}, "
                         "the account that sent step 0"
+                    )
+            elif existing and merged.get("sender_account") != existing.sender_account:
+                follow = self.list(Message, person_id=merged["person_id"], channel="email")
+                if any(m.step > 0 for m in follow):
+                    raise ValidationError(
+                        "sender_account: cannot change step 0's sender once follow-ups exist"
                     )
         if existing:
             body = {k: v for k, v in merged.items() if k not in Message.LIFECYCLE_FIELDS}
@@ -304,7 +358,7 @@ class Repo:
         except ValueError:
             allowed = ", ".join(m.value for m in MessageStatus)
             raise ValidationError(f"to_status: {to!r} is not one of: {allowed}") from None
-        with self._lock:
+        with self._tx():
             msg = self.get(Message, key)
             if msg is None:
                 raise ValidationError(f"message {key} does not exist")
@@ -314,7 +368,7 @@ class Repo:
                 )
             if gmail_thread_id and to is not MessageStatus.SENT:
                 raise ValidationError("gmail_thread_id can only be set when marking sent")
-            if to is MessageStatus.APPROVED and msg.channel is Channel.EMAIL:
+            if to in (MessageStatus.APPROVED, MessageStatus.SENT) and msg.channel is Channel.EMAIL:
                 self._check_email_sendable(msg)
             changes: dict[str, Any] = {"status": to}
             if to is MessageStatus.SENT:
@@ -339,21 +393,35 @@ class Repo:
         if not msg.subject:
             raise IllegalTransition(f"{msg.key}: an email needs a subject before approval")
         person = self.get(Person, msg.person_id)
-        company = self.get(Company, person.company_domain) if person else None
+        if person is None or address.domain != person.company_domain:
+            raise IllegalTransition(
+                f"{msg.key}: the address domain does not match the person's company"
+            )
+        company = self.get(Company, address.domain)
         if company is None or company.status is not CompanyStatus.CONFIRMED:
             raise IllegalTransition(
                 f"{msg.key}: the company email pattern is not confirmed, so email is not sendable"
             )
         if company.mx_ok is not True:
             raise IllegalTransition(f"{msg.key}: {company.domain} has no verified mail server")
+        if not msg.sender_account:
+            raise IllegalTransition(f"{msg.key}: an email needs a sender_account before sending")
+        if msg.step > 0:
+            first = self.get(Message, f"{msg.person_id}:email:0")
+            if first is None or first.sender_account != msg.sender_account:
+                raise IllegalTransition(
+                    f"{msg.key}: follow-ups must use the sender account of step 0"
+                )
 
     # --- runs and lookup ledger ---------------------------------------------
 
     def create_run(self, data: dict[str, Any]) -> Run:
+        if "id" in data:
+            raise ValidationError("id: assigned automatically")
         run = from_dict(Run, {**data, "started_at": self._ts()})
         if run.status is not RunStatus.QUEUED:
             raise ValidationError("status: a new run starts as queued")
-        with self._lock:
+        with self._tx():
             self._save(run)
             return self._get_run(self._db.execute("SELECT last_insert_rowid()").fetchone()[0])
 
@@ -367,7 +435,7 @@ class Repo:
         bad = sorted(_RUN_IMMUTABLE & set(data))
         if bad:
             raise ValidationError(f"{', '.join(bad)}: cannot be changed on an existing run")
-        with self._lock:
+        with self._tx():
             run = self._get_run(run_id)
             merged = {
                 **dataclasses.asdict(run),
@@ -381,13 +449,21 @@ class Repo:
                     )
             if new.status in _RUN_TERMINAL and new.status is not run.status:
                 new = dataclasses.replace(new, ended_at=self._ts())
-            self._db.execute("DELETE FROM runs WHERE id = ?", (run_id,))
-            self._save(new)
+            cols = [n for n in field_names(Run) if n != "id"]
+            sets = ", ".join(f"{c} = ?" for c in cols)
+            cur = self._db.execute(
+                f"UPDATE runs SET {sets} WHERE id = ? AND status = ?",
+                [*(_to_db(getattr(new, c)) for c in cols), run_id, run.status.value],
+            )
+            if cur.rowcount != 1:
+                raise IllegalTransition(f"run {run_id} changed concurrently; reload and retry")
             return new
 
     def append_lookup(self, data: dict[str, Any]) -> LookupEntry:
+        if "id" in data:
+            raise ValidationError("id: assigned automatically")
         entry = from_dict(LookupEntry, {**data, "at": self._ts()})
-        with self._lock:
+        with self._tx():
             if entry.run_id is not None and self.get(Run, entry.run_id) is None:
                 raise ValidationError(f"run_id: run {entry.run_id} does not exist")
             self._save(entry)
