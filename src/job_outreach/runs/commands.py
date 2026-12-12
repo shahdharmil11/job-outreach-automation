@@ -22,11 +22,27 @@ class CommandSpec:
     ] = ()  # per-command tool allow-list, filled in by later workstreams
 
 
+# Read-only browsing of the signed-in Chrome plus the one ingest write. No Bash, no file writes.
+COLLECT_ROLES_TOOLS = (
+    "Skill",
+    "mcp__chrome-devtools__list_pages",
+    "mcp__chrome-devtools__select_page",
+    "mcp__chrome-devtools__new_page",
+    "mcp__chrome-devtools__navigate_page",
+    "mcp__chrome-devtools__wait_for",
+    "mcp__chrome-devtools__take_snapshot",
+    "mcp__chrome-devtools__evaluate_script",
+    "mcp__chrome-devtools__click",
+    "mcp__chrome-devtools__take_screenshot",
+    "mcp__outreach-db__ingest_roles",
+    "mcp__outreach-db__list_roles",
+)
+
 REGISTRY: dict[str, CommandSpec] = {
     c.name: c
     for c in [
         CommandSpec("daily", "Run daily pipeline", max_budget_usd=15.0),
-        CommandSpec("collect-roles", "Collect roles"),
+        CommandSpec("collect-roles", "Collect roles", allowed_tools=COLLECT_ROLES_TOOLS),
         CommandSpec("research", "Research company", takes_domain=True),
         CommandSpec("find-pattern", "Find email pattern", takes_domain=True, max_budget_usd=2.0),
         CommandSpec("draft", "Draft outreach"),
