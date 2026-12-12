@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Settings · Job outreach{% endblock %}
+{% block content %}
+<h2>Settings</h2>
+<div class="card">
+  <p style="margin-top:0"><b>Setup checklist</b></p>
+  <table>
+    {% for label, ok, detail in checks %}
+    <tr><td><span class="chip {{ 'done' if ok else 'failed' }}">{{ 'ok' if ok else 'todo' }}</span></td><td>{{ label }}</td><td class="muted">{{ detail }}</td></tr>
+    {% endfor %}
+  </table>
+</div>
+{% if error %}<div class="card" style="border-color:var(--bad);color:var(--bad)">{{ error }}</div>{% endif %}
+<form method="post" class="card">
+  <p class="muted" style="margin-top:0">Senders, resume path, email and LinkedIn templates, send window, caps. No passwords or tokens go here; each sender's Gmail token lives in its own git-ignored file. Template fields: {first} {last} {full_name} {company} {role_title} {why} {signature} {sender_name}; follow-ups also get {subject}.</p>
+  <textarea name="settings_json" rows="28" style="width:100%;font:13px ui-monospace,monospace">{{ text }}</textarea>
+  <p><button>Save settings</button></p>
+</form>
+{% endblock %}

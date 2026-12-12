@@ -21,6 +21,7 @@ class CommandSpec:
         str, ...
     ] = ()  # per-command tool allow-list, filled in by later workstreams
     disallowed_tools: tuple[str, ...] = ()  # hard deny: wins over any settings allow rule
+    chrome: bool = False  # start claude with --chrome (Claude in Chrome), only for sending
 
 
 # Read-only browser: no click/fill/type/evaluate, so research cannot invite or message anyone.
@@ -49,6 +50,29 @@ RESEARCH_DENIED = (
     ),
     "Bash", "Write", "Edit", "NotebookEdit",
 )  # fmt: skip
+
+# Sending: the outbox MCP's queue plus the minimum browser tools. No shell, no file writes, no
+# page scripting, no network inspection; the queue itself enforces approval and caps.
+_CIC = "mcp__claude-in-chrome__"
+SEND_TOOLS = (
+    "mcp__outbox__linkedin_queue",
+    "mcp__outbox__mark_linkedin_sent",
+    *(_CIC + t for t in ("tabs_context_mcp", "tabs_create_mcp", "navigate", "computer")),
+    *(_CIC + t for t in ("find", "read_page", "get_page_text", "form_input")),
+)
+SEND_DENIED = (
+    *(_CIC + t for t in ("javascript_tool", "read_network_requests", "read_console_messages")),
+    *(_CIC + t for t in ("upload_image", "gif_creator", "resize_window")),
+    "Bash", "Write", "Edit", "NotebookEdit", "WebFetch", "WebSearch",
+)  # fmt: skip
+
+DRAFT_TOOLS = (
+    "mcp__outreach-db__list_people",
+    "mcp__outreach-db__list_messages",
+    "mcp__outreach-db__get_company",
+    "mcp__outreach-db__list_roles",
+    "mcp__outreach-db__upsert_message",
+)
 
 REGISTRY: dict[str, CommandSpec] = {
     c.name: c
@@ -80,8 +104,21 @@ REGISTRY: dict[str, CommandSpec] = {
                 "WebSearch",
             ),
         ),
-        CommandSpec("draft", "Draft outreach"),
-        CommandSpec("send", "Send approved"),
+        CommandSpec(
+            "draft",
+            "Polish drafts",
+            max_budget_usd=2.0,
+            allowed_tools=DRAFT_TOOLS,
+            disallowed_tools=("Bash", "Write", "Edit", "NotebookEdit"),
+        ),
+        CommandSpec(
+            "send",
+            "Send approved LinkedIn",
+            max_budget_usd=3.0,
+            allowed_tools=SEND_TOOLS,
+            disallowed_tools=SEND_DENIED,
+            chrome=True,
+        ),
     ]
 }
 

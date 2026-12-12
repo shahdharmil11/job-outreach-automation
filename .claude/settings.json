@@ -64,6 +64,7 @@
   "enabledMcpjsonServers": [
     "chrome-devtools",
     "email-patterns",
+    "outbox",
     "outreach-db",
     "research"
   ]

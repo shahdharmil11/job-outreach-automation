@@ -79,3 +79,10 @@ async def test_descriptions_list_fields(server):
     async with Client(server) as c:
         tools = {t.name: t for t in (await c.list_tools()).tools}
     assert "source_job_id" in tools["upsert_role"].description
+
+
+@pytest.mark.parametrize("target", ["approved", "sent"])
+async def test_claude_cannot_approve_or_send_through_the_mcp(server, target):
+    res = await call(server, "transition_message", {"key": "x:email:0", "to_status": target})
+    assert res.is_error
+    assert "Outbox screen" in res.content[0].text

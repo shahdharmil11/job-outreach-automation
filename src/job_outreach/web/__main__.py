@@ -9,6 +9,9 @@ from pathlib import Path
 
 import uvicorn
 
+from job_outreach.outbox.gmail import FakeMailClient, GmailClient
+from job_outreach.outbox.service import OutboxService, SendJournal
+from job_outreach.outbox.settings import load_settings
 from job_outreach.runs.runner import AgentRunner, ClaudeCliRunner, FakeRunner
 from job_outreach.runs.store import SqliteRunStore
 from job_outreach.runs.worker import RunWorker
@@ -22,6 +25,7 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--data-dir", default="data", help="git-ignored folder for runs.db and logs")
     p.add_argument("--repo-root", default=".", help="folder claude runs in (the repo)")
     p.add_argument("--claude-bin", default=shutil.which("claude") or "claude")
+    p.add_argument("--token-dir", default="secrets/gmail", help="per-sender Gmail token files")
     p.add_argument("--fake", action="store_true", help="scripted fake agent, spends no usage")
     args = p.parse_args(argv)
 
@@ -31,12 +35,25 @@ def main(argv: list[str] | None = None) -> None:
         FakeRunner() if args.fake else ClaudeCliRunner(args.claude_bin, cwd=args.repo_root)
     )
     repo = Repo.open(os.environ.get("OUTREACH_DB", data / "outreach.db"))
+    settings_path = data / "outbox-settings.json"
+    token_dir = Path(args.token_dir)
+    outbox = OutboxService(
+        repo,
+        lambda: load_settings(settings_path),  # re-read each use, so Settings edits apply at once
+        FakeMailClient() if args.fake else GmailClient(token_dir),
+        journal=SendJournal(data / "send-journal.jsonl"),
+    )
     worker = RunWorker(store, runner, log_dir=data / "runs")
     worker.start()
     try:
         # Always loopback: runs can use the signed-in Chrome, never expose this.
         uvicorn.run(
-            create_app(store, repo=repo), host="127.0.0.1", port=args.port, log_level="info"
+            create_app(
+                store, repo=repo, outbox=outbox, settings_path=settings_path, token_dir=token_dir
+            ),
+            host="127.0.0.1",
+            port=args.port,
+            log_level="info",
         )
     finally:
         worker.shutdown()

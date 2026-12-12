@@ -102,3 +102,8 @@ def test_cli_runner_does_not_hang_when_grandchild_keeps_stdout_open(tmp_path):
     t0 = time.monotonic()
     res = ClaudeCliRunner(exe, cwd=tmp_path).run(make_run(), lambda _l: None, lambda: False)
     assert res.exit_code == 0 and time.monotonic() - t0 < 10
+
+
+def test_chrome_flag_only_for_commands_that_need_the_browser():
+    assert "--chrome" in build_argv("claude", make_run("send", None))
+    assert "--chrome" not in build_argv("claude", make_run("research", "stripe.com"))

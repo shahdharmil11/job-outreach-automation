@@ -13,10 +13,11 @@ from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, StreamingResponse
 from fastapi.templating import Jinja2Templates
 
+from job_outreach.outbox.service import OutboxService
 from job_outreach.runs.commands import REGISTRY, build_prompt, get_command
 from job_outreach.runs.store import RunStore
 from job_outreach.store import Repo
-from job_outreach.web import research_routes
+from job_outreach.web import outbox_routes, research_routes
 
 TEMPLATES = Jinja2Templates(directory=Path(__file__).parent / "templates")
 ALLOWED_HOSTS = frozenset({"localhost", "127.0.0.1", "[::1]"})
@@ -28,9 +29,9 @@ SCREENS = [
     ("/roles", "Roles", "D"),
     ("/companies", "Companies", None),
     ("/contacts", "Contacts", None),
-    ("/outbox", "Outbox", "F"),
+    ("/outbox", "Outbox", None),
     ("/runs", "Runs", None),
-    ("/settings", "Settings", "F"),
+    ("/settings", "Settings", None),
 ]
 
 
@@ -44,6 +45,9 @@ def create_app(
     store: RunStore,
     *,
     repo: Repo | None = None,
+    outbox: OutboxService | None = None,
+    settings_path: Path = Path("data/outbox-settings.json"),
+    token_dir: Path = Path("secrets/gmail"),
     sse_poll: float = 0.3,
     daily_budget: float = DAILY_BUDGET_USD,
     allowed_hosts: set[str] | frozenset[str] = ALLOWED_HOSTS,
@@ -70,6 +74,7 @@ def create_app(
         )
 
     research_routes.register(app, repo, page)
+    outbox_routes.register(app, outbox, settings_path, token_dir, page)
 
     @app.get("/healthz")
     def healthz() -> dict:

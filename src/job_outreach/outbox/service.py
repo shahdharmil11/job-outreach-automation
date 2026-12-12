@@ -450,6 +450,27 @@ class OutboxService:
                     last_by_sender[msg.sender_account or ""] = time.monotonic()
         return report
 
+    def snapshot(self) -> dict:
+        """Numbers for the Outbox header: is sending open, and what is left per sender today."""
+        settings, now = self._settings(), self._now()
+        email = self._all(channel=Channel.EMAIL)
+        return {
+            "window_open": limits.in_window(now, settings),
+            "window": f"{settings.window_start_hour}:00-{settings.window_end_hour}:00 "
+            f"{settings.timezone}" + (", weekdays" if settings.weekdays_only else ""),
+            "senders": [
+                {
+                    "id": s.id,
+                    "email": s.email,
+                    "sent_today": limits.sent_today(email, now, settings, sender=s.id),
+                    "cap": limits.effective_cap(s, settings, now),
+                }
+                for s in settings.senders
+            ],
+            "linkedin_remaining": self.linkedin_remaining(),
+            "unfinished": self.unfinished_sends(),
+        }
+
     # --- LinkedIn (sent by Claude in Chrome, recorded here) ----------------------------------
 
     def linkedin_batch(self) -> list[Message]:
@@ -461,6 +482,26 @@ class OutboxService:
         room = limits.linkedin_capacity(every, now, settings)
         approved = [m for m in every if m.status is MessageStatus.APPROVED]
         return sorted(approved, key=lambda m: (m.step, m.person_id))[:room]
+
+    def linkedin_remaining(self) -> int:
+        every = [m for m in self._all() if m.channel in _LINKEDIN]
+        return limits.linkedin_capacity(every, self._now(), self._settings())
+
+    def linkedin_queue(self) -> dict:
+        """What Claude in Chrome may send now: exact text, target profile, caps left."""
+        rows = []
+        for m in self.linkedin_batch():
+            person = self._repo.get(Person, m.person_id)
+            rows.append(
+                {
+                    "key": m.key,
+                    "kind": "invite" if m.channel is Channel.LINKEDIN_INVITE else "dm",
+                    "full_name": person.full_name,
+                    "linkedin_url": person.linkedin_url,
+                    "text": m.body,
+                }
+            )
+        return {"items": rows, "remaining_today": self.linkedin_remaining()}
 
     def mark_linkedin_sent(self, key: str) -> Message:
         settings, now = self._settings(), self._now()

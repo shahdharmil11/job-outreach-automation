@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Outbox · Job outreach{% endblock %}
+{% block content %}
+<h2>Outbox</h2>
+{% if notice %}<div class="card" style="border-color:var(--ok)">{{ notice }}</div>{% endif %}
+{% if error %}<div class="card" style="border-color:var(--bad);color:var(--bad)">{{ error }}</div>{% endif %}
+{% for key in snap.unfinished %}
+<div class="card" style="border-color:var(--bad)">
+  <b>Unknown outcome:</b> sending {{ key }} may or may not have gone out. Check the Sent folder in Gmail, then say what happened. It will not be re-sent automatically.
+  <form method="post" action="/outbox/resolve" class="inline"><input type="hidden" name="key" value="{{ key }}">
+    <button name="was_sent" value="yes" class="secondary">It was sent</button>
+    <button name="was_sent" value="no" class="danger">It was not sent</button></form>
+</div>
+{% endfor %}
+<div class="card">
+  <p style="margin-top:0">
+    Sending is <span class="chip {{ 'done' if snap.window_open else 'failed' }}">{{ 'open' if snap.window_open else 'closed' }}</span>
+    <span class="muted">window {{ snap.window }}</span>
+  </p>
+  <p class="muted">
+    {% for s in snap.senders %}{{ s.id }} ({{ s.email }}): {{ s.sent_today }}/{{ s.cap }} today &nbsp; {% else %}No sender accounts yet: add them in <a href="/settings">Settings</a>.{% endfor %}
+    LinkedIn left today: {{ snap.linkedin_remaining }}
+  </p>
+  <form method="post" action="/outbox/drafts" class="inline"><button class="secondary">Create drafts and due follow-ups</button></form>
+  <form method="post" action="/outbox/send-all" class="inline"><button {{ '' if counts['approved'] else 'disabled' }}>Send approved emails ({{ counts['approved'] }} approved)</button></form>
+  {% if last_batch %}<pre class="muted">{{ last_batch }}</pre>{% endif %}
+</div>
+<form method="get" class="card">
+  <select name="status"><option value="">any status</option>{% for s in statuses %}<option value="{{ s.value }}" {{ 'selected' if s.value == f_status }}>{{ s.value }} ({{ counts[s] }})</option>{% endfor %}</select>
+  <select name="channel"><option value="">any channel</option>{% for c in channels %}<option value="{{ c.value }}" {{ 'selected' if c.value == f_channel }}>{{ c.value }}</option>{% endfor %}</select>
+  <button class="secondary">Filter</button>
+</form>
+{% for r in rows %}
+{% set m = r.m %}
+<div class="card">
+  <p style="margin-top:0">
+    <span class="chip {{ 'done' if m.status.value in ('sent','replied') else ('failed' if m.status.value in ('bounced','stopped') else ('running' if m.status.value == 'approved' else '')) }}">{{ m.status.value }}</span>
+    <b>{{ r.person.full_name }}</b> <span class="muted">· {{ r.person.title }} · <a href="/companies/{{ r.person.company_domain|urlencode }}">{{ r.person.company_domain }}</a> · {{ m.channel.value }} step {{ m.step }}</span>
+    <br><span class="muted">
+      {% if m.channel.value == 'email' %}to {{ r.address or 'no address' }} · from {{ m.sender_account }}{% else %}sent by Claude in Chrome from your signed-in LinkedIn{% endif %}
+      {% if m.sent_at %}· sent {{ m.sent_at[:16] }}{% endif %}
+    </span>
+  </p>
+  {% if m.status.value in ('draft', 'approved') %}
+  <form method="post" action="/outbox/edit">
+    <input type="hidden" name="key" value="{{ m.key }}">
+    {% if m.channel.value == 'email' %}<p><input type="text" name="subject" value="{{ m.subject or '' }}" style="width:100%"></p>{% endif %}
+    <p><textarea name="body" rows="{{ 8 if m.channel.value == 'email' else 4 }}" style="width:100%;font:inherit">{{ m.body }}</textarea></p>
+    {% if r.todo %}<p style="color:var(--bad)">Fill in before approving: {{ r.todo|join(' ') }}</p>{% endif %}
+    <button class="secondary">Save edits{{ ' (sends it back to draft)' if m.status.value == 'approved' }}</button>
+  </form>
+  <form method="post" action="/outbox/{{ 'unapprove' if m.status.value == 'approved' else 'approve' }}" class="inline">
+    <input type="hidden" name="key" value="{{ m.key }}"><button>{{ 'Back to draft' if m.status.value == 'approved' else 'Approve' }}</button></form>
+  {% if m.status.value == 'approved' and m.channel.value == 'email' %}
+  <form method="post" action="/outbox/send" class="inline"><input type="hidden" name="key" value="{{ m.key }}"><button>Send now</button></form>
+  {% endif %}
+  <form method="post" action="/outbox/stop" class="inline"><input type="hidden" name="key" value="{{ m.key }}"><button class="danger">Stop</button></form>
+  {% else %}
+  {% if m.subject %}<p><b>{{ m.subject }}</b></p>{% endif %}
+  <pre style="white-space:pre-wrap;font:inherit">{{ m.body }}</pre>
+  {% if m.status.value == 'sent' %}
+  <form method="post" action="/outbox/replied" class="inline"><input type="hidden" name="key" value="{{ m.key }}"><button class="secondary">Mark replied</button></form>
+  {% if m.channel.value == 'email' %}<form method="post" action="/outbox/bounced" class="inline"><input type="hidden" name="key" value="{{ m.key }}"><button class="danger">Mark bounced</button></form>{% endif %}
+  {% endif %}
+  {% endif %}
+</div>
+{% else %}
+<p class="muted">Nothing here yet. Approve contacts on the Contacts screen, then create drafts.</p>
+{% endfor %}
+{% endblock %}
