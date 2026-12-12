@@ -27,5 +27,10 @@
       "Bash(git push origin main:*)",
       "Bash(rm -rf:*)"
     ]
-  }
+  },
+  "enabledMcpjsonServers": [
+    "outreach-db",
+    "research",
+    "chrome-devtools"
+  ]
 }

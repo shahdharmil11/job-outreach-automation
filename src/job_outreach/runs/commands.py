@@ -22,12 +22,35 @@ class CommandSpec:
     ] = ()  # per-command tool allow-list, filled in by later workstreams
 
 
+# Read-only browser: no click/fill/type/evaluate, so research cannot invite or message anyone.
+_CDP = "mcp__chrome-devtools__"
+RESEARCH_TOOLS = (
+    *(_CDP + t for t in ("list_pages", "new_page", "select_page", "navigate_page")),
+    *(_CDP + t for t in ("take_snapshot", "wait_for", "close_page")),
+    "mcp__research__views_remaining",
+    "mcp__research__reserve_views",
+    "mcp__research__research_context",
+    "mcp__research__record_contacts",
+    "mcp__outreach-db__list_roles",
+    "mcp__outreach-db__list_companies",
+    "mcp__outreach-db__get_company",
+    "mcp__outreach-db__list_people",
+    "WebSearch",
+    "WebFetch",
+)
+
 REGISTRY: dict[str, CommandSpec] = {
     c.name: c
     for c in [
         CommandSpec("daily", "Run daily pipeline", max_budget_usd=15.0),
         CommandSpec("collect-roles", "Collect roles"),
-        CommandSpec("research", "Research company", takes_domain=True),
+        CommandSpec(
+            "research",
+            "Research company",
+            takes_domain=True,
+            max_budget_usd=4.0,
+            allowed_tools=RESEARCH_TOOLS,
+        ),
         CommandSpec("find-pattern", "Find email pattern", takes_domain=True, max_budget_usd=2.0),
         CommandSpec("draft", "Draft outreach"),
         CommandSpec("send", "Send approved"),

@@ -2,8 +2,38 @@
   "mcpServers": {
     "outreach-db": {
       "command": "uv",
-      "args": ["run", "--quiet", "python", "-m", "job_outreach.mcp_server"],
-      "env": { "OUTREACH_DB": "data/outreach.db" }
+      "args": [
+        "run",
+        "--quiet",
+        "python",
+        "-m",
+        "job_outreach.mcp_server"
+      ],
+      "env": {
+        "OUTREACH_DB": "data/outreach.db"
+      }
+    },
+    "research": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--quiet",
+        "python",
+        "-m",
+        "job_outreach.research.mcp_server"
+      ],
+      "env": {
+        "OUTREACH_DB": "data/outreach.db",
+        "RESEARCH_DB": "data/research.db"
+      }
+    },
+    "chrome-devtools": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "chrome-devtools-mcp@latest",
+        "--autoConnect"
+      ]
     }
   }
 }
