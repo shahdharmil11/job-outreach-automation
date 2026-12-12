@@ -19,6 +19,7 @@ from job_outreach.runs.commands import REGISTRY, build_prompt, get_command
 from job_outreach.runs.store import RunStore
 from job_outreach.store import Repo
 from job_outreach.web import outbox_routes, research_routes
+from job_outreach.web.today import today_summary
 
 TEMPLATES = Jinja2Templates(directory=Path(__file__).parent / "templates")
 ALLOWED_HOSTS = frozenset({"localhost", "127.0.0.1", "[::1]"})
@@ -94,6 +95,7 @@ def create_app(
             recent=store.list_runs(8),
             spent=store.cost_today(),
             budget=daily_budget,
+            summary=today_summary(repo, outbox, store),
         )
 
     for path, label, workstream in SCREENS:

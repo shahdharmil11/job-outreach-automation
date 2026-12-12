@@ -9,6 +9,7 @@ from pathlib import Path
 
 import uvicorn
 
+from job_outreach.daily.runner import DailyRunner, make_drafts
 from job_outreach.outbox.gmail import FakeMailClient, GmailClient
 from job_outreach.outbox.service import OutboxService, SendJournal
 from job_outreach.outbox.settings import load_settings
@@ -43,7 +44,12 @@ def main(argv: list[str] | None = None) -> None:
         FakeMailClient() if args.fake else GmailClient(token_dir),
         journal=SendJournal(data / "send-journal.jsonl"),
     )
-    worker = RunWorker(store, runner, log_dir=data / "runs")
+    # /daily = collect, research, patterns, then drafts (never sends); other commands pass through
+    worker = RunWorker(
+        store,
+        DailyRunner(runner, repo, lambda: make_drafts(outbox)),
+        log_dir=data / "runs",
+    )
     worker.start()
     try:
         # Always loopback: runs can use the signed-in Chrome, never expose this.

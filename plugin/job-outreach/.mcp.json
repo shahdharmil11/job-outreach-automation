@@ -1,0 +1,74 @@
+{
+  "mcpServers": {
+    "outreach-db": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--quiet",
+        "--project",
+        "${JOB_OUTREACH_HOME}",
+        "python",
+        "-m",
+        "job_outreach.mcp_server"
+      ],
+      "env": {
+        "OUTREACH_DB": "${JOB_OUTREACH_HOME}/data/outreach.db"
+      }
+    },
+    "email-patterns": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--quiet",
+        "--project",
+        "${JOB_OUTREACH_HOME}",
+        "python",
+        "-m",
+        "job_outreach.patterns.mcp_server"
+      ],
+      "env": {
+        "OUTREACH_DB": "${JOB_OUTREACH_HOME}/data/outreach.db"
+      }
+    },
+    "research": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--quiet",
+        "--project",
+        "${JOB_OUTREACH_HOME}",
+        "python",
+        "-m",
+        "job_outreach.research.mcp_server"
+      ],
+      "env": {
+        "OUTREACH_DB": "${JOB_OUTREACH_HOME}/data/outreach.db",
+        "RESEARCH_DB": "${JOB_OUTREACH_HOME}/data/research.db"
+      }
+    },
+    "chrome-devtools": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "chrome-devtools-mcp@1.16.0",
+        "--autoConnect"
+      ]
+    },
+    "outbox": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--quiet",
+        "--project",
+        "${JOB_OUTREACH_HOME}",
+        "python",
+        "-m",
+        "job_outreach.outbox.mcp_server"
+      ],
+      "env": {
+        "OUTREACH_DB": "${JOB_OUTREACH_HOME}/data/outreach.db",
+        "OUTBOX_SETTINGS": "${JOB_OUTREACH_HOME}/data/outbox-settings.json"
+      }
+    }
+  }
+}

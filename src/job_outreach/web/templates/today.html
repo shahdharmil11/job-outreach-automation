@@ -6,11 +6,14 @@
   <strong>Usage today:</strong> ${{ '%.2f'|format(spent) }} of ${{ '%.0f'|format(budget) }}
   <span class="muted">(sum of run costs shown on the Runs screen)</span>
 </div>
-<div class="card">
+<div class="card" id="daily">
   <form method="post" action="/runs" class="inline">
     <input type="hidden" name="command" value="daily">
     <button type="submit">{{ commands['daily'].label }}</button>
   </form>
+  <span class="muted">Collects roles, researches the best companies, learns email patterns and writes drafts. It never sends anything.</span>
+  {% if summary.last_daily %}<p class="muted" style="margin-bottom:0">Last run: <a href="/runs/{{ summary.last_daily.id }}">{{ summary.last_daily.status }}</a>{% if summary.last_daily.cost_usd is not none %}, ${{ '%.2f'|format(summary.last_daily.cost_usd) }}{% endif %}</p>{% endif %}
+  <hr style="border:0;border-top:1px solid var(--line, #ddd)">
   <form method="post" action="/runs" class="inline">
     <input type="hidden" name="command" value="collect-roles">
     <button type="submit" class="secondary">{{ commands['collect-roles'].label }}</button>
@@ -20,6 +23,18 @@
     <input type="text" name="arg" placeholder="stripe.com" required>
     <button type="submit" class="secondary">{{ commands['research'].label }}</button>
   </form>
+</div>
+<div class="card">
+  <strong>To do</strong>
+  {% for t in summary.todo %}<div><a href="{{ t.href }}">{{ t.text }}</a></div>{% else %}<div class="muted">All caught up.</div>{% endfor %}
+  {% if summary.roles_new is defined %}
+  <p class="muted" style="margin-bottom:0">
+    {{ summary.roles_new }} new / {{ summary.roles_kept }} kept roles ·
+    {{ summary.patterns_confirmed }} of {{ summary.companies }} companies with a confirmed email pattern ·
+    {{ summary.contacts_approved }} approved contacts ·
+    {{ summary.drafts_waiting }} drafts, {{ summary.approved_waiting }} approved to send{% if summary.linkedin_remaining is defined %} · LinkedIn left today: {{ summary.linkedin_remaining }}{% endif %}
+  </p>
+  {% endif %}
 </div>
 <h3>Recent runs</h3>
 {% include "_runs_table.html" %}

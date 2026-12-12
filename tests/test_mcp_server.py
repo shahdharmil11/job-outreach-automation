@@ -86,3 +86,12 @@ async def test_claude_cannot_approve_or_send_through_the_mcp(server, target):
     res = await call(server, "transition_message", {"key": "x:email:0", "to_status": target})
     assert res.is_error
     assert "Outbox screen" in res.content[0].text
+
+
+async def test_plan_daily_lists_companies_and_steps(server):
+    await call(server, "upsert_company", {"data": {"domain": "stripe.com", "name": "Stripe"}})
+    await call(server, "upsert_role", {"data": {**ROLE, "score": 0.8}})
+    res = await call(server, "plan_daily", {})
+    data = res.structured_content
+    assert [c["domain"] for c in data["companies"]] == ["stripe.com"]
+    assert data["steps"] == [["research", "stripe.com"], ["find-pattern", "stripe.com"]]

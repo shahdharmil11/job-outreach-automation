@@ -14,6 +14,8 @@ from typing import Any
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
+from job_outreach.daily.plan import DEFAULT_LIMIT
+from job_outreach.daily.plan import plan_daily as _plan_daily
 from job_outreach.models import (
     Company,
     EmailAddress,
@@ -96,6 +98,14 @@ def build_server(repo: Repo) -> MCPServer:
     def list_roles(status: str | None = None) -> list[dict[str, Any]]:
         """List roles, optionally by status (new, kept, skipped, applied)."""
         return [to_dict(r) for r in repo.list(Role, status=status)]
+
+    @mcp.tool()
+    @guarded
+    def plan_daily(limit: int = DEFAULT_LIMIT) -> dict[str, Any]:
+        """Which companies the daily run should work on now (best open roles first) and what each
+        still needs: `research` (no contacts yet) and `pattern` (email pattern not confirmed)."""
+        plan = _plan_daily(repo, max(1, min(limit, 20)))
+        return {"companies": [c.__dict__ for c in plan.companies], "steps": plan.steps()}
 
     @mcp.tool()
     @guarded
