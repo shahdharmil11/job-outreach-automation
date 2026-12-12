@@ -38,6 +38,15 @@
             "command": "cd \"$CLAUDE_PROJECT_DIR\" && uv run --quiet python -m job_outreach.patterns.hook || exit 2"
           }
         ]
+      },
+      {
+        "matcher": "mcp__chrome-devtools__(navigate_page|new_page)",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && uv run --quiet python -m job_outreach.research.hook || exit 2"
+          }
+        ]
       }
     ],
     "PostToolUse": [
@@ -51,5 +60,11 @@
         ]
       }
     ]
-  }
+  },
+  "enabledMcpjsonServers": [
+    "chrome-devtools",
+    "email-patterns",
+    "outreach-db",
+    "research"
+  ]
 }

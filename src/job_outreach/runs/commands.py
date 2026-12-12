@@ -20,14 +20,49 @@ class CommandSpec:
     allowed_tools: tuple[
         str, ...
     ] = ()  # per-command tool allow-list, filled in by later workstreams
+    disallowed_tools: tuple[str, ...] = ()  # hard deny: wins over any settings allow rule
 
+
+# Read-only browser: no click/fill/type/evaluate, so research cannot invite or message anyone.
+_CDP = "mcp__chrome-devtools__"
+RESEARCH_TOOLS = (
+    *(_CDP + t for t in ("list_pages", "new_page", "select_page", "navigate_page")),
+    *(_CDP + t for t in ("take_snapshot", "wait_for", "close_page")),
+    "mcp__research__views_remaining",
+    "mcp__research__research_context",
+    "mcp__research__record_contacts",
+    "mcp__outreach-db__list_roles",
+    "mcp__outreach-db__list_companies",
+    "mcp__outreach-db__get_company",
+    "mcp__outreach-db__list_people",
+    "WebSearch",
+    "WebFetch",
+)
+
+RESEARCH_DENIED = (
+    *(
+        _CDP + t
+        for t in (
+            "click", "click_at", "hover", "drag", "fill", "fill_form", "type_text", "press_key",
+            "upload_file", "handle_dialog", "evaluate_script", "emulate",
+        )
+    ),
+    "Bash", "Write", "Edit", "NotebookEdit",
+)  # fmt: skip
 
 REGISTRY: dict[str, CommandSpec] = {
     c.name: c
     for c in [
         CommandSpec("daily", "Run daily pipeline", max_budget_usd=15.0),
         CommandSpec("collect-roles", "Collect roles"),
-        CommandSpec("research", "Research company", takes_domain=True),
+        CommandSpec(
+            "research",
+            "Research company",
+            takes_domain=True,
+            max_budget_usd=4.0,
+            allowed_tools=RESEARCH_TOOLS,
+            disallowed_tools=RESEARCH_DENIED,
+        ),
         CommandSpec(
             "find-pattern",
             "Find email pattern",
