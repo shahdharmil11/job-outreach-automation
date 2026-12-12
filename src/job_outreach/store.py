@@ -394,6 +394,15 @@ class Repo:
                 raise IllegalTransition(f"{key} changed state concurrently; reload and retry")
             return updated
 
+    def ensure_sendable(self, key: str) -> Message:
+        """Run the send-time email checks without changing anything (preflight before Gmail)."""
+        msg = self.get(Message, key)
+        if msg is None:
+            raise ValidationError(f"message {key} does not exist")
+        if msg.channel is Channel.EMAIL:
+            self._check_email_sendable(msg)
+        return msg
+
     def _check_email_sendable(self, msg: Message) -> None:
         address = self.get(EmailAddress, msg.person_id)
         if address is None:
