@@ -80,9 +80,13 @@ def parse_posted(text: str | None, now: datetime) -> str | None:
         return None
     text = text.strip()
     try:
-        return datetime.fromisoformat(text).isoformat()
+        parsed = datetime.fromisoformat(text)
     except ValueError:
-        pass
+        parsed = None
+    if parsed is not None:
+        if parsed.tzinfo is None:  # naive or date-only: treat as UTC so comparisons never crash
+            parsed = parsed.replace(tzinfo=now.tzinfo or UTC)
+        return parsed.isoformat()
     low = text.lower()
     if low in ("just now", "now", "today"):
         return now.isoformat()

@@ -102,3 +102,9 @@ def test_aggregator_domain_rejected():
 def test_missing_required_text():
     with pytest.raises(ValidationError, match="title"):
         normalize_raw(raw(title="  "), NOW)
+
+
+def test_naive_and_date_only_posted_become_utc_aware():
+    assert normalize_raw(raw(posted="2026-12-12"), NOW)["posted_at"] == "2026-12-12T00:00:00+00:00"
+    d = normalize_raw(raw(posted="2026-12-12T08:30:00"), NOW)
+    assert d["posted_at"] == "2026-12-12T08:30:00+00:00"

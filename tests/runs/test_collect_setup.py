@@ -38,3 +38,23 @@ def test_command_and_skill_files_exist_and_agree():
 def test_project_mcp_servers_are_pre_approved_for_headless_runs():
     settings = json.loads((ROOT / ".claude/settings.json").read_text())
     assert {"outreach-db", "chrome-devtools"} <= set(settings["enabledMcpjsonServers"])
+
+
+def test_collect_roles_gets_no_builtin_tools_but_skill():
+    from job_outreach.runs.models import Run, RunStatus
+    from job_outreach.runs.runner import build_argv
+
+    def make(cmd):
+        return Run(
+            id=1, command=cmd, arg=None, model="sonnet", status=RunStatus.QUEUED, queued_at="t"
+        )
+
+    assert get_command("collect-roles").builtin_tools == ("Skill",)
+    argv = build_argv("claude", make("collect-roles"))
+    assert argv[argv.index("--tools") + 1] == "Skill"
+    assert "--tools" not in build_argv("claude", make("daily"))
+
+
+def test_chrome_devtools_mcp_version_is_pinned():
+    cfg = json.loads((ROOT / ".mcp.json").read_text())["mcpServers"]["chrome-devtools"]
+    assert not any(a.endswith("@latest") for a in cfg["args"])

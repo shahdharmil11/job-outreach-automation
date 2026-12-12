@@ -86,3 +86,9 @@ def test_to_dict_shape():
     d = ingest_roles(Repo.open(), [item(1)], NOW).to_dict()
     assert d["created"] == 1
     assert set(d) >= {"created", "updated", "unchanged", "skipped", "errors", "skipped_reasons"}
+
+
+def test_absolute_naive_date_does_not_abort_batch():
+    repo = Repo.open()
+    report = ingest_roles(repo, [item(1, posted="2026-12-10"), item(2)], NOW)
+    assert report.skipped == 1 and report.created == 1 and report.errors == []
