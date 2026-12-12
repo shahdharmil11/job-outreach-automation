@@ -50,7 +50,7 @@ def test_research_run_hard_denies_mutating_tools():
 
 def test_settings_hook_meters_navigation():
     s = json.loads((ROOT / ".claude/settings.json").read_text())
-    h = s["hooks"]["PreToolUse"][0]
+    h = next(h for h in s["hooks"]["PreToolUse"] if "navigate_page" in h["matcher"])
     assert "navigate_page" in h["matcher"] and "new_page" in h["matcher"]
     assert "job_outreach.research.hook" in h["hooks"][0]["command"]
 

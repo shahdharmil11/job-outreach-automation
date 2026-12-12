@@ -13,6 +13,19 @@
         "OUTREACH_DB": "data/outreach.db"
       }
     },
+    "email-patterns": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--quiet",
+        "python",
+        "-m",
+        "job_outreach.patterns.mcp_server"
+      ],
+      "env": {
+        "OUTREACH_DB": "data/outreach.db"
+      }
+    },
     "research": {
       "command": "uv",
       "args": [
