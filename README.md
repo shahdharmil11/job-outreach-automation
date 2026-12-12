@@ -1,0 +1,21 @@
+# job-outreach-automation
+
+Pipeline for targeted job outreach. Goal: turn fresh job openings into personal emails to the right people, with my resume attached and follow-ups.
+
+Planned stages (nothing built yet; this repo currently holds only the dev foundation):
+
+1. **Jobright roles**: collect last-24h and liked roles.
+2. **LinkedIn research**: find hiring managers and team members per company.
+3. **Email pattern discovery**: a few paid lookups (Apollo, RocketReach, Hunter) only to confirm each company's email format.
+4. **Per-company contact lists**: fixed schema, tracked in the "LinkedIn Outreach Tracker" Google Sheet.
+5. **Email sending**: resume PDF from several personal Gmail accounts, with follow-ups from the same sender.
+
+## Dev setup
+
+```
+uv sync
+uv run pytest
+uv run ruff check . && uv run ruff format --check .
+```
+
+Secrets go in `.env` (see `.env.example`); it is git-ignored. See `CLAUDE.md` for working rules.
