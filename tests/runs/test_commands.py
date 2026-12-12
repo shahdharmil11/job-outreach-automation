@@ -51,3 +51,7 @@ def test_draft_command_cannot_send_or_browse():
     assert not spec.chrome
     assert "mcp__outreach-db__upsert_message" in spec.allowed_tools
     assert not any("chrome" in t or "outbox" in t for t in spec.allowed_tools)
+
+
+def test_send_and_draft_get_no_built_in_tools():
+    assert get_command("send").builtin_tools == () and get_command("draft").builtin_tools == ()

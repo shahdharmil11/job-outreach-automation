@@ -41,6 +41,8 @@ def build_argv(claude_bin: str, run: Run) -> list[str]:
     ]  # fmt: skip
     if spec.chrome:
         argv.append("--chrome")
+    if spec.builtin_tools is not None:
+        argv += ["--tools", ",".join(spec.builtin_tools)]
     if spec.allowed_tools:
         argv += ["--allowedTools", *spec.allowed_tools]
     if spec.disallowed_tools:

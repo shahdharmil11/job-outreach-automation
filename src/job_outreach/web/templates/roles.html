@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Roles · Job outreach{% endblock %}
+{% block content %}
+<h2>Roles</h2>
+<div class="card">
+  <form method="post" action="/runs" class="inline">
+    <input type="hidden" name="command" value="collect-roles">
+    <button type="submit">{{ collect.label }}</button>
+  </form>
+  <span class="muted">Reads Jobright (past 24 hours + liked) in your signed-in Chrome.</span>
+</div>
+<p>
+  {% for v in views %}
+  <a class="tab {{ 'on' if v == view else '' }}" href="/roles?status={{ v }}{{ '&liked=1' if liked_only else '' }}">{{ v|capitalize }}</a>
+  {% endfor %}
+  <span class="muted">·</span>
+  <a class="tab {{ 'on' if liked_only else '' }}" href="/roles?status={{ view }}{{ '' if liked_only else '&liked=1' }}">Liked only</a>
+</p>
+{% if not has_repo %}
+<p class="muted">No database attached. Start the app with <code>uv run job-outreach-web</code>.</p>
+{% elif not roles %}
+<p class="muted">No roles yet{% if view != 'all' %} in “{{ view }}”{% endif %}. Click “{{ collect.label }}” to fetch some.</p>
+{% else %}
+<table>
+  <thead><tr><th>Score</th><th>Role</th><th>Why</th><th>Posted</th><th></th></tr></thead>
+  <tbody>
+  {% for r in roles %}
+  <tr>
+    <td>{{ '%.2f'|format(r.score) if r.score is not none else '–' }}</td>
+    <td>
+      <a href="{{ r.job_url }}" target="_blank" rel="noopener noreferrer">{{ r.title }}</a>
+      {% if r.liked %}<span class="chip">liked</span>{% endif %}
+      <br><span class="muted">{{ r.company }} · {{ r.company_domain }}{% if r.location %} · {{ r.location }}{% endif %}{% if r.level %} · {{ r.level }}{% endif %}</span>
+    </td>
+    <td class="muted">{{ r.score_reason or '' }}</td>
+    <td class="muted">{{ r.posted_at[:16]|replace('T', ' ') if r.posted_at else '' }}</td>
+    <td>
+      <form method="post" action="/roles/status" class="inline">
+        <input type="hidden" name="key" value="{{ r.key }}">
+        <input type="hidden" name="view" value="{{ view }}">
+        {% if r.status.value != 'kept' %}<button name="status" value="kept" type="submit">Keep</button>{% endif %}
+        {% if r.status.value != 'skipped' %}<button name="status" value="skipped" type="submit" class="secondary">Skip</button>{% endif %}
+        {% if r.status.value != 'new' %}<button name="status" value="new" type="submit" class="secondary">Undo</button>{% endif %}
+      </form>
+    </td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+<style>.tab{padding:2px 10px;border-radius:12px;color:var(--fg);text-decoration:none}.tab.on{background:#eaf0ff;color:var(--accent);font-weight:600}</style>
+{% endblock %}

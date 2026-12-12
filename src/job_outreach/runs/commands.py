@@ -17,11 +17,31 @@ class CommandSpec:
     takes_domain: bool = False
     model: str = "sonnet"
     max_budget_usd: float = 5.0
+    # None = claude's default built-ins; a tuple restricts them (--tools), () means none
+    builtin_tools: tuple[str, ...] | None = None
     allowed_tools: tuple[
         str, ...
     ] = ()  # per-command tool allow-list, filled in by later workstreams
     disallowed_tools: tuple[str, ...] = ()  # hard deny: wins over any settings allow rule
     chrome: bool = False  # start claude with --chrome (Claude in Chrome), only for sending
+
+
+# Browsing of the signed-in Chrome plus the one ingest write. Built-in tools are limited to Skill
+# via --tools, so no Bash/Read/Write/git and no project allow-list can widen it.
+COLLECT_ROLES_TOOLS = (
+    "Skill",
+    "mcp__chrome-devtools__list_pages",
+    "mcp__chrome-devtools__select_page",
+    "mcp__chrome-devtools__new_page",
+    "mcp__chrome-devtools__navigate_page",
+    "mcp__chrome-devtools__wait_for",
+    "mcp__chrome-devtools__take_snapshot",
+    "mcp__chrome-devtools__evaluate_script",
+    "mcp__chrome-devtools__click",
+    "mcp__chrome-devtools__take_screenshot",
+    "mcp__outreach-db__ingest_roles",
+    "mcp__outreach-db__list_roles",
+)
 
 
 # Read-only browser: no click/fill/type/evaluate, so research cannot invite or message anyone.
@@ -78,7 +98,12 @@ REGISTRY: dict[str, CommandSpec] = {
     c.name: c
     for c in [
         CommandSpec("daily", "Run daily pipeline", max_budget_usd=15.0),
-        CommandSpec("collect-roles", "Collect roles"),
+        CommandSpec(
+            "collect-roles",
+            "Collect roles",
+            builtin_tools=("Skill",),
+            allowed_tools=COLLECT_ROLES_TOOLS,
+        ),
         CommandSpec(
             "research",
             "Research company",
@@ -108,6 +133,7 @@ REGISTRY: dict[str, CommandSpec] = {
             "draft",
             "Polish drafts",
             max_budget_usd=2.0,
+            builtin_tools=(),
             allowed_tools=DRAFT_TOOLS,
             disallowed_tools=("Bash", "Write", "Edit", "NotebookEdit"),
         ),
@@ -115,6 +141,7 @@ REGISTRY: dict[str, CommandSpec] = {
             "send",
             "Send approved LinkedIn",
             max_budget_usd=3.0,
+            builtin_tools=(),
             allowed_tools=SEND_TOOLS,
             disallowed_tools=SEND_DENIED,
             chrome=True,

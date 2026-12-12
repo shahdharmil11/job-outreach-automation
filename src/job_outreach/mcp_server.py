@@ -27,6 +27,7 @@ from job_outreach.models import (
     required_fields,
     to_dict,
 )
+from job_outreach.roles.ingest import ingest_roles as _ingest_roles
 from job_outreach.store import IllegalTransition, Repo
 
 INSTRUCTIONS = (
@@ -76,6 +77,19 @@ def build_server(repo: Repo) -> MCPServer:
     upsert_tool("upsert_person", Person, "linkedin_id (company must exist)")
     upsert_tool("upsert_email", EmailAddress, "person_id (person must exist)")
     upsert_tool("upsert_message", Message, "person_id + channel + step (lifecycle fields excluded)")
+
+    @mcp.tool()
+    @guarded
+    def ingest_roles(items: list[dict[str, Any]]) -> dict[str, Any]:
+        """Save roles read off Jobright pages. Pass raw page fields; the server cleans and scores.
+
+        Each item: job_url*, title*, company*, company_url or company_domain* (the COMPANY's own
+        site, never jobright/linkedin), job_id (else taken from job_url), location, posted
+        (as shown, e.g. '3 hours ago', or ISO), apply_url, liked (true only for the Liked tab).
+        Roles older than 24h are skipped unless liked. Bad items are reported in `errors`, the
+        rest are saved. Existing status (kept/skipped) and liked are never reset.
+        """
+        return _ingest_roles(repo, items).to_dict()
 
     @mcp.tool()
     @guarded
