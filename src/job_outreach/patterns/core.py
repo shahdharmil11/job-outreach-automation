@@ -75,10 +75,13 @@ class InferenceResult:
 
 def _usable(domain: str, samples: Iterable[Sample]) -> list[tuple[Sample, str]]:
     out = []
+    seen: set[str] = set()
     for sample in samples:
-        local, _, dom = sample.email.strip().lower().partition("@")
-        if dom != domain or not local or local in GENERIC_MAILBOXES:
+        email = sample.email.strip().lower()
+        local, _, dom = email.partition("@")
+        if dom != domain or not local or local in GENERIC_MAILBOXES or email in seen:
             continue
+        seen.add(email)
         if not normalize_name(sample.first) or not normalize_name(sample.last):
             continue
         out.append((sample, local))

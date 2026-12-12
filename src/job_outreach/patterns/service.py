@@ -34,9 +34,14 @@ def resolve_pattern(
         and existing.pattern_source is not None
         and existing.pattern_source.value == "provider"
     )
-    keep_existing = existing is not None and existing.status is CompanyStatus.CONFIRMED
-    better = existing is None or existing.pattern_evidence < result.evidence
-    if result.pattern and not provider_confirmed and (better or not keep_existing):
+    if existing is not None and existing.status is CompanyStatus.CONFIRMED:
+        # only a stronger confirmed result may replace a confirmed pattern
+        allow = result.status == "confirmed" and existing.pattern_evidence < result.evidence
+    elif existing is not None and existing.status is CompanyStatus.CATCH_ALL:
+        allow = False
+    else:
+        allow = True
+    if result.pattern and not provider_confirmed and allow:
         data.update(
             email_pattern=result.pattern,
             pattern_confidence=result.confidence,
@@ -63,6 +68,9 @@ class BudgetDecision:
 
 def check_budget(repo: Repo, domain: str | None, credits: int = 1) -> BudgetDecision:
     """Gate for a paid lookup: cached confirmed pattern, 2 credits/company, 10 credits/day."""
+    domain = domain.strip().lower() if domain else None
+    if credits < 1:
+        return BudgetDecision(False, "credits must be >= 1")
     day_start = repo._ts()[:10] + "T00:00:00+00:00"
     if repo.credits_spent(since=day_start) + credits > DAILY_CREDIT_CAP:
         return BudgetDecision(False, f"daily cap of {DAILY_CREDIT_CAP} credits reached")

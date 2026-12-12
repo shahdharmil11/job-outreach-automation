@@ -40,6 +40,7 @@ REGISTRY: dict[str, CommandSpec] = {
                 "mcp__Apollo_io__apollo_people_match",
                 "mcp__Apollo_io__apollo_organizations_enrich",
                 "mcp__RocketReach__person_lookup",
+                "Skill",
                 "WebFetch",
                 "WebSearch",
             ),

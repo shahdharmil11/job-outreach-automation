@@ -35,7 +35,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "uv run --quiet python -m job_outreach.patterns.hook"
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && uv run --quiet python -m job_outreach.patterns.hook || exit 2"
           }
         ]
       }

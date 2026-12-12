@@ -94,3 +94,10 @@ def test_ambiguous_single_letter_name_prefers_catalog_order():
 def test_empty_samples():
     r = infer_pattern("acme.com", [])
     assert (r.pattern, r.status, r.evidence) == (None, "unknown", 0)
+
+
+def test_duplicate_samples_do_not_inflate_evidence():
+    dup = s("Jane", "Doe", "jane.doe@acme.com")
+    r = infer_pattern("acme.com", [dup, dup])
+    assert r.evidence == 1
+    assert r.status == "guessed"

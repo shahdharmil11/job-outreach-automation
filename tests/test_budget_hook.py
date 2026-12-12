@@ -43,3 +43,29 @@ def test_main_exit_codes(repo, capsys):
     assert main(ok, repo) == 2
     assert "daily" in capsys.readouterr().err
     assert main("not json", repo) == 2  # fail closed
+
+
+def test_linkedin_and_freemail_do_not_hide_company(repo):
+    ti = {"linkedin_url": "https://www.linkedin.com/in/x", "organization_domain": "acme.com"}
+    assert extract_domain(ti) == "acme.com"
+    assert extract_domain({"email": "x@gmail.com"}) is None
+
+
+def test_bulk_charges_per_record_and_needs_domain(repo):
+    for i in range(8):
+        repo.append_lookup(
+            {"provider": "hunter", "domain": f"c{i}.com", "query": "q", "credits": 1}
+        )
+    bulk = {"tool_name": "t", "tool_input": {"domain": "a.com", "details": [1, 2, 3]}}
+    assert decide(bulk, repo) is not None  # 8 + 3 > 10
+    nodomain = {"tool_name": "t", "tool_input": {"details": [1, 2]}}
+    assert "bulk" in decide(nodomain, repo)
+
+
+def test_main_fails_closed_on_unexpected_error(capsys):
+    class Boom:
+        def credits_spent(self, **kw):
+            raise RuntimeError("db gone")
+
+    ok = json.dumps({"tool_name": "t", "tool_input": {"domain": "acme.com"}})
+    assert main(ok, Boom()) == 2

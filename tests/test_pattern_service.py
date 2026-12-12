@@ -117,3 +117,22 @@ def test_budget_cached_confirmed_company_needs_no_lookup(repo):
     resolve_pattern(repo, "acme.com", "Acme", samples2(), mx_check=lambda d: True)
     d = check_budget(repo, "acme.com", 1)
     assert not d.allowed and "cached" in d.reason
+
+
+def test_weaker_batch_cannot_downgrade_samples_confirmed(repo):
+    resolve_pattern(repo, "acme.com", "Acme", samples2(), mx_check=lambda d: True)
+    mixed = [
+        Sample("Al", "Wu", "awu@acme.com"),
+        Sample("Cy", "Ng", "cng@acme.com"),
+        Sample("Ed", "Fox", "ed.fox@acme.com"),
+        Sample("Gus", "Hall", "gus@acme.com"),
+    ]
+    c = resolve_pattern(repo, "acme.com", "Acme", mixed, mx_check=lambda d: True)
+    assert c.status is CompanyStatus.CONFIRMED
+    assert c.email_pattern == "{first}.{last}"
+
+
+def test_budget_normalizes_domain_and_rejects_nonpositive(repo):
+    repo.append_lookup({"provider": "hunter", "domain": "acme.com", "query": "q", "credits": 2})
+    assert not check_budget(repo, " Acme.COM ", 1).allowed
+    assert not check_budget(repo, "x.com", 0).allowed

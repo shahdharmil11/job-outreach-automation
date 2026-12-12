@@ -9,6 +9,7 @@ import json
 import os
 import re
 import sys
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
@@ -28,25 +29,43 @@ def _as_domain(value: str) -> str | None:
     return value if _DOMAIN.match(value) else None
 
 
+FREE_MAIL = frozenset({"gmail.com", "yahoo.com", "outlook.com", "hotmail.com", "icloud.com"})
+_NOT_COMPANY = frozenset({"linkedin.com"})
+
+
 def extract_domain(tool_input: dict[str, Any]) -> str | None:
-    """First field whose name mentions domain/email/url/website and holds a domain."""
-    for key, value in tool_input.items():
-        if isinstance(value, str) and re.search(r"domain|email|url|website", key, re.I):
-            if (d := _as_domain(value)) is not None:
-                return d
+    """Company domain: `*domain*` fields first, then email/website/url; never LinkedIn/free mail."""
+    for pattern in (r"domain", r"website|url|email"):
+        for key, value in tool_input.items():
+            if isinstance(value, str) and re.search(pattern, key, re.I):
+                d = _as_domain(value)
+                if d and d not in FREE_MAIL and d not in _NOT_COMPANY:
+                    return d
     return None
+
+
+def _records(tool_input: dict[str, Any]) -> int:
+    """Credits to charge: longest list in the input (bulk tools), at least 1."""
+    return max([1, *(len(v) for v in tool_input.values() if isinstance(v, list))])
 
 
 def decide(payload: dict[str, Any], repo: Repo) -> str | None:
     """Return a block reason, or None to allow."""
-    decision = check_budget(repo, extract_domain(payload.get("tool_input") or {}), 1)
+    tool_input = payload.get("tool_input") or {}
+    if not isinstance(tool_input, dict):
+        raise ValueError("tool_input must be an object")
+    domain = extract_domain(tool_input)
+    credits = _records(tool_input)
+    if domain is None and credits > 1:
+        return "bulk lookup without a single company domain is not allowed; look up one company"
+    decision = check_budget(repo, domain, credits)
     return None if decision.allowed else decision.reason
 
 
 def main(stdin_text: str, repo: Repo) -> int:
     try:
         reason = decide(json.loads(stdin_text), repo)
-    except (ValueError, AttributeError) as e:
+    except Exception as e:  # fail closed on anything unexpected
         print(f"budget hook: cannot read hook input ({e}); blocking", file=sys.stderr)
         return 2
     if reason:
@@ -55,6 +74,18 @@ def main(stdin_text: str, repo: Repo) -> int:
     return 0
 
 
+def _cli() -> int:
+    try:
+        root = Path(os.environ.get("CLAUDE_PROJECT_DIR", "."))
+        db = root / os.environ.get("OUTREACH_DB", "data/outreach.db")
+        if not db.exists():
+            # no ledger yet means nothing was ever spent; start one at the project root
+            db.parent.mkdir(parents=True, exist_ok=True)
+        return main(sys.stdin.read(), Repo.open(db))
+    except Exception as e:
+        print(f"budget hook failed ({e}); blocking", file=sys.stderr)
+        return 2
+
+
 if __name__ == "__main__":
-    _repo = Repo.open(os.environ.get("OUTREACH_DB", "data/outreach.db"))
-    sys.exit(main(sys.stdin.read(), _repo))
+    sys.exit(_cli())
