@@ -15,8 +15,8 @@ from job_outreach.patterns.service import MxCheck, check_budget, guess_email, re
 from job_outreach.store import Repo
 
 INSTRUCTIONS = (
-    "Deterministic email-pattern tools. Always call lookup_allowed before a paid lookup and "
-    "log_lookup (outreach-db) after it. Samples are people whose real work address you saw."
+    "Deterministic email-pattern tools. Always call lookup_allowed before a paid lookup; a hook "
+    "logs the spend itself. Samples are people whose real work address you saw."
 )
 
 

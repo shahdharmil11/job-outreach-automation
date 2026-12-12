@@ -39,6 +39,17 @@
           }
         ]
       }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "mcp__(Hunter__.*|Apollo_io__apollo_(people_match|people_bulk_match|organizations_enrich|organizations_bulk_enrich)|RocketReach__(person_lookup|bulk_person_lookup))",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && uv run --quiet python -m job_outreach.patterns.hook --post"
+          }
+        ]
+      }
     ]
   }
 }
