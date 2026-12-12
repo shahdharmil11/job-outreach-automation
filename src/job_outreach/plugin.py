@@ -18,9 +18,8 @@ NAME = "job-outreach"
 VERSION = "0.1.0"
 HOME = "${JOB_OUTREACH_HOME}"
 _HOOK_CD = 'cd "$CLAUDE_PROJECT_DIR"'
-_PLUGIN_CD = (
-    'cd "${JOB_OUTREACH_HOME:?set JOB_OUTREACH_HOME to the job-outreach-automation folder}"'
-)
+# exit 2 (blocking) when unset: a failed `${VAR:?}` would exit 1, which lets the call proceed
+_PLUGIN_CD = '[ -n "$JOB_OUTREACH_HOME" ] || exit 2; cd "$JOB_OUTREACH_HOME"'
 
 
 def _dump(path: Path, data: dict) -> None:

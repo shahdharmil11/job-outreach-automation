@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "cd \"${JOB_OUTREACH_HOME:?set JOB_OUTREACH_HOME to the job-outreach-automation folder}\" && uv run --quiet python -m job_outreach.patterns.hook || exit 2"
+            "command": "[ -n \"$JOB_OUTREACH_HOME\" ] || exit 2; cd \"$JOB_OUTREACH_HOME\" && uv run --quiet python -m job_outreach.patterns.hook || exit 2"
           }
         ]
       },
@@ -15,11 +15,11 @@
         "hooks": [
           {
             "type": "command",
-            "command": "cd \"${JOB_OUTREACH_HOME:?set JOB_OUTREACH_HOME to the job-outreach-automation folder}\" && uv run --quiet python -m job_outreach.research.hook || exit 2"
+            "command": "[ -n \"$JOB_OUTREACH_HOME\" ] || exit 2; cd \"$JOB_OUTREACH_HOME\" && uv run --quiet python -m job_outreach.research.hook || exit 2"
           },
           {
             "type": "command",
-            "command": "cd \"${JOB_OUTREACH_HOME:?set JOB_OUTREACH_HOME to the job-outreach-automation folder}\" && uv run --quiet python -m job_outreach.roles.hook || exit 2"
+            "command": "[ -n \"$JOB_OUTREACH_HOME\" ] || exit 2; cd \"$JOB_OUTREACH_HOME\" && uv run --quiet python -m job_outreach.roles.hook || exit 2"
           }
         ]
       },
@@ -28,7 +28,16 @@
         "hooks": [
           {
             "type": "command",
-            "command": "cd \"${JOB_OUTREACH_HOME:?set JOB_OUTREACH_HOME to the job-outreach-automation folder}\" && uv run --quiet python -m job_outreach.outbox.hook || exit 2"
+            "command": "[ -n \"$JOB_OUTREACH_HOME\" ] || exit 2; cd \"$JOB_OUTREACH_HOME\" && uv run --quiet python -m job_outreach.outbox.hook || exit 2"
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__chrome-devtools__evaluate_script",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -n \"$JOB_OUTREACH_HOME\" ] || exit 2; cd \"$JOB_OUTREACH_HOME\" && uv run --quiet python -m job_outreach.roles.hook || exit 2"
           }
         ]
       }
@@ -39,7 +48,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "cd \"${JOB_OUTREACH_HOME:?set JOB_OUTREACH_HOME to the job-outreach-automation folder}\" && uv run --quiet python -m job_outreach.patterns.hook --post"
+            "command": "[ -n \"$JOB_OUTREACH_HOME\" ] || exit 2; cd \"$JOB_OUTREACH_HOME\" && uv run --quiet python -m job_outreach.patterns.hook --post"
           }
         ]
       }

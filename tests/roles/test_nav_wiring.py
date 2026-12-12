@@ -19,3 +19,10 @@ def test_settings_run_the_jobright_hook_on_chrome_navigation():
     cmds = [h["command"] for h in group["hooks"]]
     assert any("job_outreach.roles.hook" in c and "exit 2" in c for c in cmds)
     assert any("job_outreach.research.hook" in c for c in cmds)  # LinkedIn budget stays
+
+
+def test_settings_check_page_scripts_without_spending_linkedin_views():
+    hooks = json.loads((ROOT / ".claude/settings.json").read_text())["hooks"]["PreToolUse"]
+    (group,) = [g for g in hooks if g["matcher"].endswith("evaluate_script")]
+    cmds = [h["command"] for h in group["hooks"]]
+    assert cmds == [c for c in cmds if "job_outreach.roles.hook" in c and "exit 2" in c]

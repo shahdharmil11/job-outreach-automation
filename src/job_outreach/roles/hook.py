@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 from typing import Any
 from urllib.parse import urlsplit
@@ -17,6 +18,14 @@ from urllib.parse import urlsplit
 ALLOWED_HOST = "jobright.ai"
 RESTRICTED = frozenset({"collect-roles"})
 _HISTORY = frozenset({"reload", "back", "forward"})  # stay on the current, already-checked page
+_HOST_RE = re.compile(r"^([a-z0-9-]+\.)*jobright\.ai$")
+_BAD_URL_CHARS = re.compile(r"[\\\s\x00-\x1f\x7f]")  # Chrome reads "\" as "/"; no control chars
+# page scripts that would navigate away or send data elsewhere (reading hrefs stays allowed)
+_SCRIPT_ESCAPES = re.compile(
+    r"location|window\s*\.\s*open|\bopen\s*\(|history\s*\.|\.href\s*=(?!=)|\.submit\s*\(|"
+    r"\bfetch\s*\(|XMLHttpRequest|sendBeacon|WebSocket|eval\s*\(|Function\s*\(|import\s*\(",
+    re.I,
+)
 
 
 def _reason(url: object) -> str:
@@ -27,7 +36,14 @@ def decide(event: dict[str, Any], command: str | None) -> tuple[bool, str]:
     if command not in RESTRICTED:
         return True, ""
     inp = event.get("tool_input") or {}
+    if str(event.get("tool_name", "")).endswith("evaluate_script"):
+        code = str(inp.get("function") or inp.get("script") or "")
+        if _SCRIPT_ESCAPES.search(code):
+            return False, "Blocked: page scripts may only read the Jobright page, not navigate."
+        return True, ""
     url = inp.get("url")
+    if isinstance(url, str) and _BAD_URL_CHARS.search(url.strip()):
+        return False, _reason(url)
     if not url:
         if str(event.get("tool_name", "")).endswith("new_page"):
             return False, _reason(url)
@@ -38,7 +54,7 @@ def decide(event: dict[str, Any], command: str | None) -> tuple[bool, str]:
         port = parts.port
     except ValueError:
         return False, _reason(url)
-    on_site = host == ALLOWED_HOST or host.endswith("." + ALLOWED_HOST)
+    on_site = bool(_HOST_RE.match(host))
     if parts.scheme.lower() == "https" and on_site and port in (None, 443) and not parts.username:
         return True, ""
     return False, _reason(url)

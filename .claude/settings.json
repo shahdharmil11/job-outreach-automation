@@ -60,6 +60,15 @@
             "command": "cd \"$CLAUDE_PROJECT_DIR\" && uv run --quiet python -m job_outreach.outbox.hook || exit 2"
           }
         ]
+      },
+      {
+        "matcher": "mcp__chrome-devtools__evaluate_script",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && uv run --quiet python -m job_outreach.roles.hook || exit 2"
+          }
+        ]
       }
     ],
     "PostToolUse": [

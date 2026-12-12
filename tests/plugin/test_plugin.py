@@ -52,7 +52,9 @@ def test_hooks_cover_every_project_hook_and_fail_closed(built):
         for g in groups:
             for h in g["hooks"]:
                 c = h["command"]
-                assert "CLAUDE_PROJECT_DIR" not in c and "${JOB_OUTREACH_HOME:?" in c
+                assert (
+                    "CLAUDE_PROJECT_DIR" not in c and '[ -n "$JOB_OUTREACH_HOME" ] || exit 2' in c
+                )
     pre = " ".join(h["command"] for g in mine["PreToolUse"] for h in g["hooks"])
     for mod in ("patterns.hook", "research.hook", "outbox.hook", "roles.hook"):
         assert mod in pre

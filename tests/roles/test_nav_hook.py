@@ -70,3 +70,40 @@ def test_script_exit_codes():
     bad = run_hook("collect-roles", ev(url="https://www.linkedin.com/in/x"))
     assert bad.returncode == 2 and "jobright.ai" in bad.stderr
     assert run_hook("collect-roles", ev(url="https://jobright.ai/x")).returncode == 0
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://evil.com\\.jobright.ai/",
+        "https://jobright.ai\\@evil.com/",
+        "https://jobright.ai/\n.evil.com",
+        "https://jobright.ai:8443/",
+    ],
+)
+def test_backslash_whitespace_and_port_tricks_are_refused(url):
+    assert not decide(ev(url=url), "collect-roles")[0]
+
+
+def script(code):
+    return {"tool_name": "mcp__chrome-devtools__evaluate_script", "tool_input": {"function": code}}
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "() => { location.href = 'https://evil.com' }",
+        "() => window.open('https://x.com')",
+        "() => fetch('https://evil.com')",
+        "() => { document.querySelector('a').href = 'https://evil.com' }",
+        "() => history.back()",
+    ],
+)
+def test_page_scripts_that_navigate_or_send_are_refused_while_collecting(code):
+    assert not decide(script(code), "collect-roles")[0]
+
+
+def test_reading_scripts_are_fine_and_other_commands_unrestricted():
+    read = "() => [...document.querySelectorAll('a')].map(a => a.href === '' ? 1 : a.href)"
+    assert decide(script(read), "collect-roles")[0]
+    assert decide(script("() => location.href"), "research")[0]

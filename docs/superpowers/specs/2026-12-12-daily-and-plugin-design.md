@@ -34,3 +34,10 @@ waiting for approval. Nothing is sent without his approval in the app.
   double-count hooks; SETUP.md says so.
 - `/daily` slash command (terminal) skips drafting: drafts are created by the app or the Outbox button
   (adding a draft tool to the `outbox` MCP would widen what Claude in Chrome can call).
+
+## Review findings addressed (Opus pass)
+- Host check is a strict regex and URLs with backslash, whitespace or control characters are refused.
+- `evaluate_script` is hooked while collecting: scripts that navigate or send data are refused.
+- Plugin hooks exit 2 when JOB_OUTREACH_HOME is unset (a failed `${VAR:?}` exits 1 and would let the call through).
+- Daily run emits a result with the cost so far on Stop; a step is skipped if it could overshoot $15.
+- Residual: `click` and `select_page` are not URL-checked; running `/collect-roles` outside the app has no fence.

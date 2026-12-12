@@ -99,8 +99,13 @@ class _Pipeline:
             json.dumps({"type": "system", "subtype": "init", "session_id": f"daily-{self.run.id}"})
         )
         notes: list[str] = []
-        stopped = self._run_steps(notes)
+        try:
+            stopped = self._run_steps(notes)
+        except Exception as exc:
+            stopped = None
+            notes.append(f"planning failed: {exc}")
         if stopped:
+            self._emit_result(f"stopped; {len(self.ok)} steps ok", is_error=False)
             return stopped
         drafts = "drafts skipped"
         try:
@@ -115,20 +120,23 @@ class _Pipeline:
             *notes,
         ]
         all_failed = bool(self.failed) and not self.ok
+        self._emit_result("; ".join(parts), is_error=all_failed)
+        return RunResult(exit_code=0)
+
+    def _emit_result(self, text: str, *, is_error: bool) -> None:
         self.emit(
             json.dumps(
                 {
                     "type": "result",
-                    "subtype": "error" if all_failed else "success",
-                    "is_error": all_failed,
-                    "result": "; ".join(parts) + ". Nothing was sent.",
+                    "subtype": "error" if is_error else "success",
+                    "is_error": is_error,
+                    "result": text + ". Nothing was sent.",
                     "total_cost_usd": round(self.cost, 4),
                     "num_turns": self.turns,
                     "session_id": f"daily-{self.run.id}",
                 }
             )
         )
-        return RunResult(exit_code=0)
 
     def _run_steps(self, notes: list[str]) -> RunResult | None:
         steps: list[tuple[str, str | None]] = [("collect-roles", None)]
@@ -144,12 +152,12 @@ class _Pipeline:
                 steps += list(plan_daily(self.o.repo, self.o.limit).steps())
                 if n >= len(steps):
                     return None
-            if self.cost >= self.budget:
+            command, arg = steps[n]
+            if self.cost + get_command(command).max_budget_usd > self.budget:
                 notes.append(
                     f"run budget ${self.budget:.0f} reached, {len(steps) - n} steps skipped"
                 )
                 return None
-            command, arg = steps[n]
             n += 1
             stopped = self._step(n, len(steps), command, arg)
             if stopped:
