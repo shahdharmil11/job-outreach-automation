@@ -54,3 +54,11 @@ uv run job-outreach-web          # real: each button runs `claude -p` under your
 Open http://127.0.0.1:8000. Buttons enqueue runs from a fixed command registry
 (`src/job_outreach/runs/commands.py`); one worker runs them one at a time and streams events to
 the Runs screen. Run history lives in `data/runs.db` (git-ignored).
+
+## Outbox and sending
+Run `uv run job-outreach-web` (add `--fake` to send nothing). Setup lives on the **Settings** screen:
+sender Gmail accounts, resume PDF path, email and LinkedIn templates (replace every `[[EDIT ME]]`).
+Each sender needs `secrets/gmail/<id>.json` with `client_id`, `client_secret`, `refresh_token`
+(scopes `gmail.send`, `gmail.readonly`); it is git-ignored. Flow: approve contacts, **Create drafts**,
+edit and **Approve** each draft, then **Send approved emails** (window, caps and approvals enforced).
+LinkedIn rows are sent by the `/send` button through Claude in Chrome, approved rows only.

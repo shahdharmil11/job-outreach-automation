@@ -34,3 +34,24 @@ def test_arg_rejected_for_commands_that_take_none():
 def test_unknown_command_rejected():
     with pytest.raises(ValueError):
         get_command("rm")
+
+
+def test_send_command_is_limited_to_the_outbox_and_the_browser():
+    spec = get_command("send")
+    assert spec.chrome and spec.model == "sonnet"
+    assert "mcp__outbox__linkedin_queue" in spec.allowed_tools
+    assert "mcp__outbox__mark_linkedin_sent" in spec.allowed_tools
+    assert not any(t.startswith("mcp__outreach-db") for t in spec.allowed_tools)
+    assert {"Bash", "Write", "Edit"} <= set(spec.disallowed_tools)
+    assert "mcp__claude-in-chrome__javascript_tool" in spec.disallowed_tools
+
+
+def test_draft_command_cannot_send_or_browse():
+    spec = get_command("draft")
+    assert not spec.chrome
+    assert "mcp__outreach-db__upsert_message" in spec.allowed_tools
+    assert not any("chrome" in t or "outbox" in t for t in spec.allowed_tools)
+
+
+def test_send_and_draft_get_no_built_in_tools():
+    assert get_command("send").builtin_tools == () and get_command("draft").builtin_tools == ()

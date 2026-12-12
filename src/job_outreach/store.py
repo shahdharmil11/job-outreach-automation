@@ -361,8 +361,15 @@ class Repo:
         return merged
 
     def transition_message(
-        self, key: str, to: MessageStatus | str, *, gmail_thread_id: str | None = None
+        self,
+        key: str,
+        to: MessageStatus | str,
+        *,
+        gmail_thread_id: str | None = None,
+        record_only: bool = False,
     ) -> Message:
+        """`record_only` skips the send-time email checks when recording a send that already
+        happened (nothing is sent by this call)."""
         try:
             to = MessageStatus(to)
         except ValueError:
@@ -378,7 +385,11 @@ class Repo:
                 )
             if gmail_thread_id and to is not MessageStatus.SENT:
                 raise ValidationError("gmail_thread_id can only be set when marking sent")
-            if to in (MessageStatus.APPROVED, MessageStatus.SENT) and msg.channel is Channel.EMAIL:
+            if (
+                to in (MessageStatus.APPROVED, MessageStatus.SENT)
+                and msg.channel is Channel.EMAIL
+                and not (record_only and to is MessageStatus.SENT)
+            ):
                 self._check_email_sendable(msg)
             changes: dict[str, Any] = {"status": to}
             if to is MessageStatus.SENT:
@@ -393,6 +404,15 @@ class Repo:
             if cur.rowcount != 1:  # lost a race: someone else moved it first
                 raise IllegalTransition(f"{key} changed state concurrently; reload and retry")
             return updated
+
+    def ensure_sendable(self, key: str) -> Message:
+        """Run the send-time email checks without changing anything (preflight before Gmail)."""
+        msg = self.get(Message, key)
+        if msg is None:
+            raise ValidationError(f"message {key} does not exist")
+        if msg.channel is Channel.EMAIL:
+            self._check_email_sendable(msg)
+        return msg
 
     def _check_email_sendable(self, msg: Message) -> None:
         address = self.get(EmailAddress, msg.person_id)

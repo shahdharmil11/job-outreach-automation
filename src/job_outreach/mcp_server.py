@@ -19,6 +19,7 @@ from job_outreach.models import (
     EmailAddress,
     Entity,
     Message,
+    MessageStatus,
     Person,
     Role,
     ValidationError,
@@ -133,9 +134,14 @@ def build_server(repo: Repo) -> MCPServer:
     def transition_message(
         key: str, to_status: str, gmail_thread_id: str | None = None
     ) -> dict[str, Any]:
-        """Move a message (key person_id:channel:step) along draft -> approved -> sent.
-        Also: sent -> replied/bounced, and stopped. Email approval is refused unless the company
-        pattern is confirmed, the domain has a mail server and the address has not bounced."""
+        """Move a message (key person_id:channel:step): back to draft, sent -> replied/bounced,
+        or stopped. Approving and sending are refused here on purpose: Dharmil approves in the
+        app's Outbox screen, and sending happens only from approved rows."""
+        if to_status in (MessageStatus.APPROVED, MessageStatus.SENT):
+            raise ToolError(
+                f"{to_status}: refused. Approvals are made by Dharmil in the app's Outbox screen; "
+                "sends are recorded by the app (email) or the outbox MCP (LinkedIn)."
+            )
         return to_dict(repo.transition_message(key, to_status, gmail_thread_id=gmail_thread_id))
 
     @mcp.tool()
