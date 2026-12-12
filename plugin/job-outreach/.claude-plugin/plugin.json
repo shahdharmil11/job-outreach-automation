@@ -1,0 +1,5 @@
+{
+  "name": "job-outreach",
+  "version": "0.1.0",
+  "description": "Job outreach pipeline: collect roles, research, email patterns, drafts and approved sending. Needs JOB_OUTREACH_HOME (see SETUP.md)."
+}

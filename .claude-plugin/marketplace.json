@@ -1,0 +1,13 @@
+{
+  "name": "job-outreach-local",
+  "owner": {
+    "name": "Dharmil"
+  },
+  "plugins": [
+    {
+      "name": "job-outreach",
+      "source": "./plugin/job-outreach",
+      "description": "Job outreach pipeline for Claude Code"
+    }
+  ]
+}

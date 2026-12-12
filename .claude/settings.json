@@ -45,6 +45,10 @@
           {
             "type": "command",
             "command": "cd \"$CLAUDE_PROJECT_DIR\" && uv run --quiet python -m job_outreach.research.hook || exit 2"
+          },
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && uv run --quiet python -m job_outreach.roles.hook || exit 2"
           }
         ]
       },

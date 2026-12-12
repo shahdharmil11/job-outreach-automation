@@ -62,3 +62,12 @@ Each sender needs `secrets/gmail/<id>.json` with `client_id`, `client_secret`, `
 (scopes `gmail.send`, `gmail.readonly`); it is git-ignored. Flow: approve contacts, **Create drafts**,
 edit and **Approve** each draft, then **Send approved emails** (window, caps and approvals enforced).
 LinkedIn rows are sent by the `/send` button through Claude in Chrome, approved rows only.
+
+## Daily run and plugin
+
+**Run daily pipeline** (Today) runs `collect-roles`, then `research` and `find-pattern` for the best
+5 companies that still need them (`src/job_outreach/daily/`), then writes drafts and due follow-ups.
+It never approves or sends and stops starting steps at its $15 run budget. Today also summarizes what
+needs you. While `/collect-roles` runs, a hook keeps Chrome on jobright.ai. The same commands, skills,
+hooks and MCP servers are packaged as a Claude Code plugin in `plugin/` (regenerate with
+`uv run python -m job_outreach.plugin`). First-time setup for your Mac: see [SETUP.md](SETUP.md).

@@ -50,6 +50,11 @@ def build_argv(claude_bin: str, run: Run) -> list[str]:
     return argv
 
 
+def build_env(run: Run) -> dict[str, str]:
+    """Environment for `claude`: hooks read OUTREACH_COMMAND to know which command is running."""
+    return {**os.environ, "OUTREACH_COMMAND": run.command}
+
+
 class ClaudeCliRunner:
     """Runs the claude CLI under the user's own login. Never uses a shell."""
 
@@ -61,7 +66,8 @@ class ClaudeCliRunner:
     ) -> RunResult:
         try:
             proc = subprocess.Popen(
-                build_argv(self.claude_bin, run), cwd=self.cwd, stdin=subprocess.DEVNULL,
+                build_argv(self.claude_bin, run), cwd=self.cwd, env=build_env(run),
+                stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1,
                 encoding="utf-8", errors="replace",
                 start_new_session=True,  # own process group so Stop reaches MCP/Bash children
