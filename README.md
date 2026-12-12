@@ -18,6 +18,15 @@ Planned stages (nothing built yet; this repo currently holds only the dev founda
 message status moves only draft -> approved -> sent via `transition_message`; the paid-lookup
 ledger is append-only.
 
+## Collect roles
+
+The **Roles** screen's *Collect roles* button runs `/collect-roles` (skill `jobright-collect`): Claude
+reads Jobright's "Past 24 hours" and "Liked" lists in your signed-in Chrome through the Chrome
+DevTools MCP and sends the raw fields to the `ingest_roles` tool, which cleans, filters, scores
+and saves them (`src/job_outreach/roles/`). One-time setup: Chrome 144+, open
+`chrome://inspect/#remote-debugging` and enable remote debugging. Keep/Skip on the Roles screen
+only change `status`; re-collecting never resets it.
+
 ## Research (hiring managers, team, connections)
 
 `/research <domain>` (button on Companies) reads LinkedIn through Chrome DevTools MCP in your signed-in
