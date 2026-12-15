@@ -19,6 +19,7 @@ class ViewGuard:
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
         daily: int = DEFAULT_DAILY,
         weekly: int = DEFAULT_WEEKLY,
+        long_days: int = 7,
     ) -> None:
         if str(path) != ":memory:":
             Path(path).parent.mkdir(parents=True, exist_ok=True)
@@ -26,6 +27,7 @@ class ViewGuard:
         self._db.execute("PRAGMA busy_timeout = 5000")
         self._db.execute("CREATE TABLE IF NOT EXISTS views (at TEXT NOT NULL, n INTEGER NOT NULL)")
         self._now, self._daily, self._weekly = now, daily, weekly
+        self._long = timedelta(days=long_days)
         self._lock = threading.Lock()
 
     def _used(self, since: datetime) -> int:
@@ -38,7 +40,7 @@ class ViewGuard:
         now = self._now()
         day_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
         day = max(0, self._daily - self._used(day_start))
-        week = max(0, self._weekly - self._used(now - timedelta(days=7)))
+        week = max(0, self._weekly - self._used(now - self._long))
         return day, week
 
     def remaining(self) -> dict[str, int]:

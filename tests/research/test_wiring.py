@@ -1,4 +1,5 @@
 import json
+import re
 from pathlib import Path
 
 from job_outreach.runs.commands import get_command
@@ -6,20 +7,19 @@ from job_outreach.runs.commands import get_command
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def test_research_command_is_read_only_in_the_browser():
-    tools = get_command("research").allowed_tools
-    assert "mcp__chrome-devtools__navigate_page" in tools
-    assert "mcp__chrome-devtools__take_snapshot" in tools
-    assert "mcp__research__record_contacts" in tools
-    for banned in ("click", "fill", "type_text", "press_key", "evaluate_script", "upload_file"):
-        assert not any(t.endswith("__" + banned) for t in tools), banned
-    assert not any(t in ("Bash", "Write", "Edit") for t in tools)
+def test_research_command_has_no_browser_and_no_paid_lookup():
+    spec = get_command("research")
+    assert "mcp__research__record_contacts" in spec.allowed_tools
+    assert "mcp__claude_ai_RocketReach__person_search" in spec.allowed_tools
+    assert not any("chrome" in t or t.endswith("_lookup") for t in spec.allowed_tools)
+    assert not any(t in ("Bash", "Write", "Edit") for t in spec.allowed_tools)
+    assert "chrome-devtools" not in spec.mcp_servers and not spec.chrome and not spec.browser
 
 
 def test_mcp_json_registers_servers():
     servers = json.loads((ROOT / ".mcp.json").read_text())["mcpServers"]
     assert {"outreach-db", "research", "chrome-devtools"} <= set(servers)
-    assert "--autoConnect" in servers["chrome-devtools"]["args"]
+    assert "http://127.0.0.1:9333" in servers["chrome-devtools"]["args"]
 
 
 def test_settings_enable_project_mcp_servers():
@@ -29,7 +29,13 @@ def test_settings_enable_project_mcp_servers():
 
 def test_slash_command_exists_and_enforces_rules():
     text = (ROOT / ".claude/commands/research.md").read_text()
-    for must in ("hook", "record_contacts", "$ARGUMENTS", "never click", "CAPTCHA"):
+    for must in (
+        "Never open linkedin.com",
+        "record_contacts",
+        "$ARGUMENTS",
+        "Never send",
+        "my_profile",
+    ):
         assert must in text, must
 
 
@@ -43,9 +49,24 @@ def test_research_run_hard_denies_mutating_tools():
     )  # fmt: skip
     argv = build_argv("claude", run)
     denied = argv[argv.index("--disallowedTools") + 1 :]
-    for t in ("click", "fill", "evaluate_script", "press_key"):
-        assert f"mcp__chrome-devtools__{t}" in denied
-    assert "Bash" in denied
+    assert {"mcp__chrome-devtools", "mcp__claude-in-chrome", "Bash"} <= set(denied)
+    assert "WebFetch(domain:www.linkedin.com)" in denied
+    assert "mcp__claude_ai_RocketReach__person_lookup" in denied
+
+
+def test_budget_hooks_match_the_account_connector_names():
+    s = json.loads((ROOT / ".claude/settings.json").read_text())["hooks"]["PreToolUse"]
+
+    def hooks_for(tool):
+        return " ".join(
+            h["command"] for g in s if re.fullmatch(g["matcher"], tool) for h in g["hooks"]
+        )
+
+    for prefix in ("mcp__", "mcp__claude_ai_"):
+        for tool in ("RocketReach__person_lookup", "RocketReach__company_lookup", "Hunter__search"):
+            assert "patterns.hook" in hooks_for(prefix + tool), prefix + tool
+        assert "research.search_hook" in hooks_for(prefix + "RocketReach__person_search")
+        assert "patterns.hook" not in hooks_for(prefix + "RocketReach__person_search")
 
 
 def test_settings_hook_meters_navigation():

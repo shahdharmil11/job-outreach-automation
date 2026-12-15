@@ -9,10 +9,12 @@ from pathlib import Path
 
 import uvicorn
 
+from job_outreach.browser.launch import ChromeUnavailable, ensure_chrome
 from job_outreach.daily.runner import DailyRunner, make_drafts
 from job_outreach.outbox.gmail import FakeMailClient, GmailClient
 from job_outreach.outbox.service import OutboxService, SendJournal
 from job_outreach.outbox.settings import load_settings
+from job_outreach.roles.runner import CollectRunner
 from job_outreach.runs.runner import AgentRunner, ClaudeCliRunner, FakeRunner
 from job_outreach.runs.store import SqliteRunStore
 from job_outreach.runs.worker import RunWorker
@@ -32,10 +34,25 @@ def main(argv: list[str] | None = None) -> None:
 
     data = Path(args.data_dir)
     store = SqliteRunStore(data / "runs.db")
-    runner: AgentRunner = (
-        FakeRunner() if args.fake else ClaudeCliRunner(args.claude_bin, cwd=args.repo_root)
-    )
     repo = Repo.open(os.environ.get("OUTREACH_DB", data / "outreach.db"))
+
+    def open_chrome() -> bool:
+        return ensure_chrome(data / "chrome-profile")
+
+    runner: AgentRunner = (
+        FakeRunner()
+        if args.fake
+        else CollectRunner(
+            ClaudeCliRunner(args.claude_bin, cwd=args.repo_root, ensure_browser=open_chrome),
+            repo,
+            open_chrome,
+        )
+    )
+    if not args.fake:
+        try:
+            open_chrome()
+        except ChromeUnavailable as exc:
+            print(f"warning: {exc}; collecting roles will retry")
     settings_path = data / "outbox-settings.json"
     token_dir = Path(args.token_dir)
     outbox = OutboxService(
@@ -55,7 +72,12 @@ def main(argv: list[str] | None = None) -> None:
         # Always loopback: runs can use the signed-in Chrome, never expose this.
         uvicorn.run(
             create_app(
-                store, repo=repo, outbox=outbox, settings_path=settings_path, token_dir=token_dir
+                store,
+                repo=repo,
+                outbox=outbox,
+                settings_path=settings_path,
+                token_dir=token_dir,
+                demo=args.fake,
             ),
             host="127.0.0.1",
             port=args.port,

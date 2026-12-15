@@ -9,6 +9,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import json
+import re
 import threading
 import time
 from collections.abc import Callable
@@ -19,6 +20,7 @@ from pathlib import Path
 from job_outreach.models import (
     Channel,
     Company,
+    CompanyStatus,
     EmailAddress,
     EmailStatus,
     Message,
@@ -37,6 +39,7 @@ from job_outreach.outbox.compose import (
 from job_outreach.outbox.gmail import MailClient
 from job_outreach.outbox.mime import build_email
 from job_outreach.outbox.settings import Settings
+from job_outreach.patterns.service import guess_email
 from job_outreach.store import Repo
 
 _LINKEDIN = (Channel.LINKEDIN_INVITE, Channel.LINKEDIN_DM)
@@ -130,6 +133,7 @@ class OutboxService:
         company = self._repo.get(Company, person.company_domain)
         role = self._repo.get(Role, person.role_key) if person.role_key else None
         return {
+            "note": self._note(person),
             "first": person.first,
             "last": person.last,
             "full_name": person.full_name,
@@ -139,6 +143,30 @@ class OutboxService:
             "signature": settings.signature,
             "sender_name": sender_name,
         }
+
+    def _note(self, person: Person) -> str:
+        """What research wrote for this person and role, without the greeting and the sign-off."""
+        msg = self._repo.get(Message, f"{person.linkedin_id}:{Channel.LINKEDIN_INVITE.value}:0")
+        if msg is None or msg.template_id != "research":
+            return "[[EDIT ME: why you are writing to this person about this role]]"
+        text = re.sub(r"^\s*(hi|hey|hello)\b[^,\n]*,\s*", "", msg.body, flags=re.I)
+        text = re.sub(r"\s*\bDharmil\s*$", "", text).strip()
+        return text[:1].upper() + text[1:]
+
+    def _address(self, person: Person) -> EmailAddress | None:
+        """The address on file, or one derived from the company's confirmed pattern."""
+        address = self._repo.get(EmailAddress, person.linkedin_id)
+        company = self._repo.get(Company, person.company_domain)
+        if address or company is None or company.status is not CompanyStatus.CONFIRMED:
+            return address
+        try:
+            guess = guess_email(self._repo, company.domain, person.first, person.last)
+            return self._repo.upsert(
+                EmailAddress,
+                {"person_id": person.linkedin_id, "address": guess, "origin": "derived"},
+            )
+        except ValueError:  # no pattern, or a name the pattern cannot use
+            return None
 
     # --- drafting ----------------------------------------------------------------------------
 
@@ -157,7 +185,7 @@ class OutboxService:
         key = f"{person.linkedin_id}:email:0"
         if self._repo.get(Message, key) is not None:
             return
-        address = self._repo.get(EmailAddress, person.linkedin_id)
+        address = self._address(person)
         if address is None or address.status is EmailStatus.BOUNCED:
             report.skipped.append((person.linkedin_id, "no email address on file"))
             return
@@ -506,7 +534,20 @@ class OutboxService:
             "unfinished": self.unfinished_sends(),
         }
 
-    # --- LinkedIn (sent by Claude in Chrome, recorded here) ----------------------------------
+    # --- LinkedIn (Dharmil sends by hand; nothing in the app starts /send) -------------------
+
+    def sent_by_hand(self, key: str, body: str | None = None) -> Message:
+        """Dharmil says he sent this note himself: save his wording, approve it and record it."""
+        msg = self._message(key)
+        if msg.channel not in _LINKEDIN:
+            raise ValidationError(f"{key}: not a LinkedIn message")
+        if msg.status not in _OPEN:
+            raise ValidationError(f"{key}: already {msg.status.value}")
+        if body and body.strip() != msg.body:
+            msg = self.edit(key, body=body.strip())
+        if msg.status is MessageStatus.DRAFT:
+            self.approve(key)
+        return self.mark_linkedin_sent(key)
 
     def linkedin_batch(self) -> list[Message]:
         """Approved LinkedIn rows, capped by what is left today and this week."""

@@ -24,50 +24,30 @@ class CommandSpec:
     ] = ()  # per-command tool allow-list, filled in by later workstreams
     disallowed_tools: tuple[str, ...] = ()  # hard deny: wins over any settings allow rule
     chrome: bool = False  # start claude with --chrome (Claude in Chrome), only for sending
+    mcp_servers: tuple[str, ...] = ()  # servers from .mcp.json this command gets, and no others
+    connectors: bool = False  # also load the claude.ai account connectors (paid lookups)
+    browser: bool = False  # needs the app's own Chrome window
 
 
-# Browsing of the signed-in Chrome plus the one ingest write. Built-in tools are limited to Skill
-# via --tools, so no Bash/Read/Write/git and no project allow-list can widen it.
-COLLECT_ROLES_TOOLS = (
-    "Skill",
-    "mcp__chrome-devtools__list_pages",
-    "mcp__chrome-devtools__select_page",
-    "mcp__chrome-devtools__new_page",
-    "mcp__chrome-devtools__navigate_page",
-    "mcp__chrome-devtools__wait_for",
-    "mcp__chrome-devtools__take_snapshot",
-    "mcp__chrome-devtools__evaluate_script",
-    "mcp__chrome-devtools__click",
-    "mcp__chrome-devtools__take_screenshot",
-    "mcp__outreach-db__ingest_roles",
-    "mcp__outreach-db__list_roles",
-)
+# The app runs collect-roles in plain Python (roles/runner.py). These tools are for the terminal.
+COLLECT_ROLES_TOOLS = ("mcp__outreach-db__collect_roles", "mcp__outreach-db__list_roles")
 
-
-# Read-only browser: no click/fill/type/evaluate, so research cannot invite or message anyone.
-_CDP = "mcp__chrome-devtools__"
+# claude.ai connectors are named mcp__claude_ai_<Name>__* when claude runs under his login.
+_RR = "mcp__claude_ai_RocketReach__"
 RESEARCH_TOOLS = (
-    *(_CDP + t for t in ("list_pages", "new_page", "select_page", "navigate_page")),
-    *(_CDP + t for t in ("take_snapshot", "wait_for", "close_page")),
     "mcp__research__views_remaining",
     "mcp__research__research_context",
     "mcp__research__record_contacts",
-    "mcp__outreach-db__list_roles",
-    "mcp__outreach-db__list_companies",
-    "mcp__outreach-db__get_company",
-    "mcp__outreach-db__list_people",
+    _RR + "person_search",
     "WebSearch",
     "WebFetch",
 )
-
+# No browser at all, and no paid lookups: research finds people, it never buys contact details.
 RESEARCH_DENIED = (
-    *(
-        _CDP + t
-        for t in (
-            "click", "click_at", "hover", "drag", "fill", "fill_form", "type_text", "press_key",
-            "upload_file", "handle_dialog", "evaluate_script", "emulate",
-        )
-    ),
+    "mcp__chrome-devtools", "mcp__claude-in-chrome",
+    _RR + "person_lookup", _RR + "bulk_person_lookup", _RR + "profile_company_lookup",
+    _RR + "company_lookup", _RR + "email_verify",
+    "WebFetch(domain:linkedin.com)", "WebFetch(domain:www.linkedin.com)",
     "Bash", "Write", "Edit", "NotebookEdit",
 )  # fmt: skip
 
@@ -97,18 +77,29 @@ DRAFT_TOOLS = (
 REGISTRY: dict[str, CommandSpec] = {
     c.name: c
     for c in [
-        CommandSpec("daily", "Run daily pipeline", max_budget_usd=15.0),
+        CommandSpec(
+            "daily",
+            "Run daily pipeline",
+            max_budget_usd=40.0,  # the $75/day limit covers all of Dharmil's Claude use
+            mcp_servers=("outreach-db", "research", "email-patterns"),
+            connectors=True,
+        ),
         CommandSpec(
             "collect-roles",
             "Collect roles",
             builtin_tools=("Skill",),
             allowed_tools=COLLECT_ROLES_TOOLS,
+            mcp_servers=("outreach-db",),
+            browser=True,
         ),
         CommandSpec(
             "research",
             "Research company",
             takes_domain=True,
-            max_budget_usd=4.0,
+            model="opus",  # judging who to ask and writing the notes is the part that matters
+            max_budget_usd=5.0,
+            mcp_servers=("research",),
+            connectors=True,
             allowed_tools=RESEARCH_TOOLS,
             disallowed_tools=RESEARCH_DENIED,
         ),
@@ -117,13 +108,15 @@ REGISTRY: dict[str, CommandSpec] = {
             "Find email pattern",
             takes_domain=True,
             max_budget_usd=2.0,
+            mcp_servers=("email-patterns", "outreach-db"),
+            connectors=True,
             allowed_tools=(
                 "mcp__email-patterns",
                 "mcp__outreach-db",
                 "mcp__Hunter",
-                "mcp__Apollo_io__apollo_people_match",
-                "mcp__Apollo_io__apollo_organizations_enrich",
-                "mcp__RocketReach__person_lookup",
+                "mcp__claude_ai_Hunter",
+                _RR + "person_lookup",
+                _RR + "check_person_status",
                 "Skill",
                 "WebFetch",
                 "WebSearch",
@@ -135,6 +128,7 @@ REGISTRY: dict[str, CommandSpec] = {
             max_budget_usd=2.0,
             builtin_tools=(),
             allowed_tools=DRAFT_TOOLS,
+            mcp_servers=("outreach-db",),
             disallowed_tools=("Bash", "Write", "Edit", "NotebookEdit"),
         ),
         CommandSpec(
@@ -143,6 +137,7 @@ REGISTRY: dict[str, CommandSpec] = {
             max_budget_usd=3.0,
             builtin_tools=(),
             allowed_tools=SEND_TOOLS,
+            mcp_servers=("outbox",),
             disallowed_tools=SEND_DENIED,
             chrome=True,
         ),

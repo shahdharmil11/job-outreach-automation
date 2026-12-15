@@ -1,7 +1,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from job_outreach.models import Person
+from job_outreach.models import Person, Role
 from job_outreach.research.record import record_contacts
 from job_outreach.runs.store import SqliteRunStore
 from job_outreach.store import Repo
@@ -102,3 +102,11 @@ def test_status_post_validates(client):
 def test_research_button_post_enqueues_run(client, store):
     r = client.post("/runs", data={"command": "research", "arg": "stripe.com"})
     assert r.status_code == 303 and store.get_run(1).command == "research"
+
+
+def test_company_with_roles_but_no_research_has_a_page_with_the_button(client, repo):
+    repo.upsert(Role, {"source": "jobright", "source_job_id": "1", "company": "Acme",
+                       "company_domain": "acme.com", "title": "FDE", "match": 80,
+                       "job_url": "https://jobright.ai/jobs/info/1"})  # fmt: skip
+    html = client.get("/companies/acme.com").text
+    assert "Acme" in html and "FDE" in html and "Research company" in html

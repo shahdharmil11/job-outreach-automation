@@ -45,7 +45,8 @@
       "args": [
         "-y",
         "chrome-devtools-mcp@1.16.0",
-        "--autoConnect"
+        "--browserUrl",
+        "http://127.0.0.1:9333"
       ]
     },
     "outbox": {
