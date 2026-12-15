@@ -37,6 +37,7 @@
   <p style="margin-top:0">
     <span class="chip {{ 'done' if m.status.value in ('sent','replied') else ('failed' if m.status.value in ('bounced','stopped') else ('running' if m.status.value == 'approved' else '')) }}">{{ m.status.value }}</span>
     <b>{{ r.person.full_name }}</b> <span class="muted">· {{ r.person.title }} · <a href="/companies/{{ r.person.company_domain|urlencode }}">{{ r.person.company_domain }}</a> · {{ m.channel.value }} step {{ m.step }}</span>
+    <span class="chip" title="{{ r.reasons|join(', ') }}">priority {{ r.score }}</span>
     <br><span class="muted">
       {% if m.channel.value == 'email' %}to {{ r.address or 'no address' }} · from {{ m.sender_account }}{% else %}you send this one yourself on LinkedIn, from the <a href="/companies/{{ r.person.company_domain|urlencode }}">company page</a>{% endif %}
       {% if m.channel.value == 'email' and m.step == 0 %}· attaches {{ m.attachment or 'the resume from Settings' }}{% elif m.attachment %}· attaches {{ m.attachment }}{% endif %}

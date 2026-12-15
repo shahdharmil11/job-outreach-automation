@@ -21,6 +21,7 @@ from job_outreach.models import (
     ValidationError,
 )
 from job_outreach.outbox.compose import find_placeholders
+from job_outreach.outbox.priority import draft_priority
 from job_outreach.outbox.service import OutboxService
 from job_outreach.outbox.settings import from_json, load_settings, to_json
 from job_outreach.store import IllegalTransition
@@ -74,12 +75,11 @@ def register(
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
         rows = []
-        for m in sorted(
-            repo.list(Message, **filters), key=lambda m: (_ORDER[m.status], m.person_id, m.step)
-        ):
+        for m in repo.list(Message, **filters):
             person = repo.get(Person, m.person_id)
             address = repo.get(EmailAddress, m.person_id)
             company = repo.get(Company, person.company_domain) if person else None
+            score, reasons = draft_priority(m, person, company, address)
             rows.append(
                 {
                     "m": m,
@@ -88,8 +88,12 @@ def register(
                     "address": address.address if address else None,
                     "version": box.version(m),
                     "todo": find_placeholders(m.body) + find_placeholders(m.subject or ""),
+                    "score": score,
+                    "reasons": reasons,
                 }
             )
+        # Best first inside each status: score high to low, then a stable tie-break.
+        rows.sort(key=lambda r: (_ORDER[r["m"].status], -r["score"], r["m"].person_id, r["m"].step))
         counts = {s: len(repo.list(Message, status=s)) for s in MessageStatus}
         return page(
             request,
