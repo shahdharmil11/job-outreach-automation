@@ -3,14 +3,66 @@
 {% block content %}
 <p><a href="/companies">&larr; Companies</a></p>
 <h2>{{ company.name }} <span class="muted">{{ company.domain }}</span></h2>
+{% if notice %}<div class="card" style="border-color:var(--ok)">{{ notice }}</div>{% endif %}
+{% if error %}<div class="card" style="border-color:var(--bad);color:var(--bad)">{{ error }}</div>{% endif %}
 <div class="card">
-  {% if company.linkedin_url %}<a href="{{ company.linkedin_url }}" target="_blank" rel="noopener noreferrer">LinkedIn page</a> · {% endif %}
-  Email pattern: {% if company.email_pattern %}<code>{{ company.email_pattern }}</code> ({{ company.status.value }}){% else %}<span class="muted">not found yet</span>{% endif %}
   <form method="post" action="/runs" class="inline" style="float:right">
     <input type="hidden" name="command" value="research"><input type="hidden" name="arg" value="{{ company.domain }}">
-    <button>Research again</button>
+    <button class="{{ 'secondary' if people else '' }}">{{ 'Research again' if people else 'Research company' }}</button>
   </form>
+  {% if company.brief %}<p style="margin-top:0">{{ company.brief }}</p>{% endif %}
+  {% for r in roles %}
+  <div><a href="{{ r.job_url }}" target="_blank" rel="noopener noreferrer">{{ r.title }}</a>
+    <span class="muted">{{ r.location or '' }}{% if r.salary %} · {{ r.salary }}{% endif %}</span>
+    {% if r.match is not none %}<span class="chip">{{ r.match|round|int }}% match</span>{% endif %}
+    {% if r.score == 0 %}<span class="chip failed">{{ r.score_reason }}</span>{% endif %}
+    {% if r.h1b %}<span class="chip done">H1B likely</span>{% endif %}
+    {% if r.apply_url %}<a href="{{ r.apply_url }}" target="_blank" rel="noopener noreferrer">Apply</a>{% endif %}</div>
+  {% else %}<div class="muted">No open roles stored.</div>{% endfor %}
+  <p class="muted" style="margin-bottom:0">
+    {% if company.linkedin_url %}<a href="{{ company.linkedin_url }}" target="_blank" rel="noopener noreferrer">LinkedIn page</a> · {% endif %}
+    Email pattern: {% if company.email_pattern %}<code>{{ company.email_pattern }}</code> ({{ company.status.value }}){% else %}not found yet
+    <form method="post" action="/runs" class="inline"><input type="hidden" name="command" value="find-pattern"><input type="hidden" name="arg" value="{{ company.domain }}"><button class="secondary">Find email pattern</button></form>{% endif %}
+  </p>
 </div>
-{% set show_company = false %}
-{% include "_people_table.html" %}
+{% for p in people %}
+{% set m = notes.get(p.linkedin_id) %}
+<div class="card">
+  <p style="margin-top:0">
+    {% if p.rank %}<b>{{ p.rank }}.</b> {% endif %}<b>{{ p.full_name }}</b>
+    <span class="chip">{{ p.contact_type.value }}</span>
+    {% if m and m.status.value not in ('draft', 'approved') %}<span class="chip done">{{ m.status.value }}</span>{% endif %}
+    {% if p.status.value != 'found' %}<span class="chip">{{ p.status.value }}</span>{% endif %}
+    <br><span class="muted">{{ p.title }}{% if p.role_key in titles %} · for {{ titles[p.role_key] }}{% endif %}</span>
+    {% if p.why %}<br><span class="muted">{{ p.why }}</span>{% endif %}
+  </p>
+  {% if m and m.status.value in ('draft', 'approved') %}
+  <form method="post" action="/outbox/linkedin">
+    <input type="hidden" name="key" value="{{ m.key }}">
+    <p><textarea name="body" rows="4" maxlength="{{ 300 if m.channel.value == 'linkedin_invite' else 3000 }}" style="width:100%;font:inherit">{{ m.body }}</textarea></p>
+    <button type="button" class="copy">Copy note</button>
+    <a href="{{ p.linkedin_url }}" target="_blank" rel="noopener noreferrer"><button type="button" class="secondary">Open profile</button></a>
+    <button name="do" value="sent" class="secondary">I sent it</button>
+    <button name="do" value="save" class="secondary">Save edits</button>
+    <span class="muted count"></span>
+  </form>
+  {% else %}
+  {% if m %}<pre style="white-space:pre-wrap;font:inherit">{{ m.body }}</pre>{% endif %}
+  <a href="{{ p.linkedin_url }}" target="_blank" rel="noopener noreferrer">Open profile</a>
+  {% endif %}
+</div>
+{% else %}
+<p class="muted">Nobody found yet. Research the company to get a ranked list with a note for each person.</p>
+{% endfor %}
+<script>
+document.querySelectorAll("form[action='/outbox/linkedin']").forEach((f) => {
+  const t = f.querySelector("textarea"), n = f.querySelector(".count"), b = f.querySelector(".copy");
+  const count = () => { n.textContent = t.value.length + (t.maxLength > 0 ? " / " + t.maxLength : "") + " characters"; };
+  t.addEventListener("input", count); count();
+  b.addEventListener("click", async () => {
+    await navigator.clipboard.writeText(t.value);
+    b.textContent = "Copied"; setTimeout(() => { b.textContent = "Copy note"; }, 1500);
+  });
+});
+</script>
 {% endblock %}

@@ -188,6 +188,11 @@ class Role(Entity):
     ats: str | None = None
     score: float | None = None
     score_reason: str | None = None
+    match: float | None = None  # Jobright's own match score, 0-100
+    h1b: bool | None = None  # Jobright's "H1B sponsor likely" label
+    salary: str | None = None
+    summary: str | None = None
+    details: str | None = None  # JSON: responsibilities, skills, must_have, people
     status: RoleStatus = RoleStatus.NEW
 
     @property
@@ -196,6 +201,7 @@ class Role(Entity):
 
     def _check(self) -> None:
         _in_range("score", self.score, 0.0, 1.0)
+        _in_range("match", self.match, 0.0, 100.0)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -203,6 +209,7 @@ class Company(Entity):
     domain: str
     name: str
     linkedin_url: str | None = None
+    brief: str | None = None  # two or three lines on what they are hiring for and why it fits
     email_pattern: str | None = None
     pattern_confidence: float | None = None
     pattern_evidence: int = 0
@@ -251,6 +258,7 @@ class Person(Entity):
     degree: int | None = None
     role_key: str | None = None
     why: str | None = None
+    rank: int | None = None  # 1 = message first, within the company
     found_at: str | None = None
     status: PersonStatus = PersonStatus.FOUND
 
@@ -261,6 +269,7 @@ class Person(Entity):
     def _check(self) -> None:
         if self.degree is not None and self.degree not in (1, 2, 3):
             raise ValidationError("degree: must be 1, 2 or 3")
+        _in_range("rank", self.rank, 1, 1000)
 
 
 @dataclass(frozen=True, kw_only=True)

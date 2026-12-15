@@ -134,6 +134,24 @@ def register(
     def approve(key: str = Form(...), version: str = Form("")):
         return act(lambda: box.approve(key, version=version or None), "Approved")
 
+    @app.post("/outbox/linkedin")
+    def linkedin(key: str = Form(...), body: str = Form(...), do: str = Form(...)):
+        """The company page's note buttons: save the wording, or record that he sent it himself."""
+        person = repo.get(Person, key.split(":")[0])
+        if person is None or do not in ("save", "sent"):
+            raise HTTPException(404, "no such note")
+        # a textarea posts CRLF line ends; store what he sees
+        body = body.replace("\r\n", "\n")
+        try:
+            if do == "save":
+                box.edit(key, body=body)
+            else:
+                box.sent_by_hand(key, body)
+            q = "notice=" + quote("Saved" if do == "save" else f"{person.full_name}: sent")
+        except (ValidationError, IllegalTransition) as exc:
+            q = "error=" + quote(str(exc))
+        return RedirectResponse(f"/companies/{person.company_domain}?{q}", status_code=303)
+
     @app.post("/outbox/unapprove")
     def unapprove(key: str = Form(...)):
         return act(lambda: box.unapprove(key), "Moved back to draft")

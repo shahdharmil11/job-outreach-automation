@@ -7,6 +7,7 @@ $RESEARCH_DB (default `data/research.db`) for the LinkedIn page-view ledger.
 from __future__ import annotations
 
 import os
+from pathlib import Path
 from typing import Any
 
 from mcp.server.mcpserver import MCPServer
@@ -15,37 +16,43 @@ from mcp.server.mcpserver.exceptions import ToolError
 from job_outreach.mcp_server import guarded
 from job_outreach.research import record as rec
 from job_outreach.research.guard import ViewGuard
+from job_outreach.research.search_hook import open_guard
 from job_outreach.store import Repo
 
 INSTRUCTIONS = (
-    "Budget view and validated writer for LinkedIn research. LinkedIn page views are metered by a "
-    "hook; when a navigation is refused for budget, stop researching. "
-    "Record people with record_contacts only; "
+    "Context and validated writer for company research. People searches are metered by a hook. "
+    "LinkedIn itself is never opened. Record people with record_contacts only; "
     f"at most {rec.MAX_PEOPLE_PER_COMPANY} per company."
 )
 
 
-def build_server(repo: Repo, guard: ViewGuard) -> MCPServer:
+def build_server(
+    repo: Repo, guard: ViewGuard, profile_path: Path = Path("data/profile.md")
+) -> MCPServer:
     mcp = MCPServer("research", instructions=INSTRUCTIONS)
 
     @mcp.tool()
     def views_remaining() -> dict[str, int]:
-        """LinkedIn page views left today and this rolling week."""
+        """People searches left: `day` is today, `week` is the rolling 30 days."""
         return guard.remaining()
 
     @mcp.tool()
     @guarded
     def research_context(domain: str) -> dict[str, Any]:
-        """What is already stored for a company domain (company row, people found, slots left)."""
-        return rec.research_context(repo, domain)
+        """Everything needed to research a company: its open roles with requirements and the people
+        Jobright links to them, my_profile (the only facts allowed about Dharmil), who is already
+        stored, and slots left."""
+        profile = profile_path.read_text() if profile_path.is_file() else ""
+        return rec.research_context(repo, domain, profile)
 
     @mcp.tool()
     @guarded
     def record_contacts(company: dict[str, Any], people: list[dict[str, Any]]) -> dict[str, Any]:
-        """Store people found for a company. company: {domain, name, linkedin_url?}. people: list of
-        {name, title, url (linkedin.com/in/...), degree? ("1st"/"2nd"/"3rd"), why?, type?
-        (hiring_manager|team_member|recruiter|connection|alum), role_key?}. Names, ids and types are
-        normalised; bad entries come back in `rejected` with a reason."""
+        """Store people found for a company. company: {domain, name, linkedin_url?, brief?}.
+        people: list of {name, title, url (linkedin.com/in/...), degree? ("1st"/"2nd"/"3rd"), why?,
+        type? (hiring_manager|team_member|recruiter|connection|alum), role_key?, rank? (1 = message
+        first), note? (LinkedIn note, max 300 characters, saved as a draft)}. Names, ids and
+        types are normalised; bad entries come back in `rejected` with a reason."""
         try:
             return rec.record_contacts(repo, company, people)
         except ValueError as exc:
@@ -56,8 +63,8 @@ def build_server(repo: Repo, guard: ViewGuard) -> MCPServer:
 
 def main() -> None:
     repo = Repo.open(os.environ.get("OUTREACH_DB", "data/outreach.db"))
-    guard = ViewGuard(os.environ.get("RESEARCH_DB", "data/research.db"))
-    build_server(repo, guard).run()
+    profile = Path(os.environ.get("OUTREACH_PROFILE", "data/profile.md"))
+    build_server(repo, open_guard(), profile).run()
 
 
 if __name__ == "__main__":

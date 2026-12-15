@@ -31,7 +31,7 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "mcp__(Hunter__.*|Apollo_io__apollo_(people_match|people_bulk_match|organizations_enrich|organizations_bulk_enrich)|RocketReach__(person_lookup|bulk_person_lookup))",
+        "matcher": "mcp__(claude_ai_)?(Hunter__.*|Apollo_io__apollo_(people_match|people_bulk_match|organizations_enrich|organizations_bulk_enrich)|RocketReach__(person_lookup|bulk_person_lookup|profile_company_lookup|company_lookup))",
         "hooks": [
           {
             "type": "command",
@@ -69,11 +69,20 @@
             "command": "cd \"$CLAUDE_PROJECT_DIR\" && uv run --quiet python -m job_outreach.roles.hook || exit 2"
           }
         ]
+      },
+      {
+        "matcher": "mcp__(claude_ai_)?RocketReach__person_search",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && uv run --quiet python -m job_outreach.research.search_hook || exit 2"
+          }
+        ]
       }
     ],
     "PostToolUse": [
       {
-        "matcher": "mcp__(Hunter__.*|Apollo_io__apollo_(people_match|people_bulk_match|organizations_enrich|organizations_bulk_enrich)|RocketReach__(person_lookup|bulk_person_lookup))",
+        "matcher": "mcp__(claude_ai_)?(Hunter__.*|Apollo_io__apollo_(people_match|people_bulk_match|organizations_enrich|organizations_bulk_enrich)|RocketReach__(person_lookup|bulk_person_lookup|profile_company_lookup|company_lookup))",
         "hooks": [
           {
             "type": "command",

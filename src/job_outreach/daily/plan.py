@@ -5,9 +5,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from job_outreach.models import Company, CompanyStatus, Person, Role, RoleStatus
+from job_outreach.patterns.service import PER_COMPANY_CREDIT_CAP
 from job_outreach.store import Repo
 
-DEFAULT_LIMIT = 5  # companies per daily run: bounds LinkedIn page views and paid lookups
+DEFAULT_LIMIT = 3  # companies per daily run: 2 people searches each, and the plan has 50 a month
 _OPEN = (RoleStatus.NEW, RoleStatus.KEPT)
 
 
@@ -51,7 +52,7 @@ def plan_daily(repo: Repo, limit: int = DEFAULT_LIMIT) -> DailyPlan:
             company is not None
             and company.status in (CompanyStatus.CONFIRMED, CompanyStatus.CATCH_ALL)
             and company.email_pattern
-        )
+        ) and (repo.credits_spent(domain=domain) < PER_COMPANY_CREDIT_CAP)  # else nothing to try
         if research or pattern:
             picked.append(CompanyPlan(domain, name, score, research, pattern))
         if len(picked) >= limit:

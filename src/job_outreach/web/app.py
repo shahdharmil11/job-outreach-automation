@@ -55,6 +55,7 @@ def create_app(
     token_dir: Path = Path("secrets/gmail"),
     sse_poll: float = 0.3,
     daily_budget: float = DAILY_BUDGET_USD,
+    demo: bool = False,
     allowed_hosts: set[str] | frozenset[str] = ALLOWED_HOSTS,
 ) -> FastAPI:
     app = FastAPI(title="Job outreach", docs_url=None, redoc_url=None, openapi_url=None)
@@ -75,7 +76,7 @@ def create_app(
 
     def page(request: Request, template: str, active: str, **ctx):
         return TEMPLATES.TemplateResponse(
-            request, template, {"screens": SCREENS, "active": active, **ctx}
+            request, template, {"screens": SCREENS, "active": active, "demo": demo, **ctx}
         )
 
     research_routes.register(app, repo, page)

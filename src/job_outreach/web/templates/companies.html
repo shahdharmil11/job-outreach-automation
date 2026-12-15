@@ -6,14 +6,14 @@
   <input type="hidden" name="command" value="research">
   <input type="text" name="arg" placeholder="company domain, e.g. stripe.com" size="30" required>
   <button>Research company</button>
-  <span class="muted">Reads LinkedIn in your Chrome; up to {{ cap }} people per company.</span>
+  <span class="muted">Finds who to message and writes a note for each, up to {{ cap }} people. Never opens LinkedIn.</span>
 </form>
 <table>
-  <tr><th>Company</th><th>Domain</th><th>People</th><th>Email pattern</th><th></th></tr>
-  {% for c, n in rows %}
+  <tr><th>Company</th><th>Best open role</th><th>People</th><th>Email pattern</th><th></th></tr>
+  {% for c, n, role in rows %}
   <tr>
-    <td><a href="/companies/{{ c.domain|urlencode }}">{{ c.name }}</a></td>
-    <td>{{ c.domain }}</td>
+    <td><a href="/companies/{{ c.domain|urlencode }}">{{ c.name }}</a><br><span class="muted">{{ c.domain }}</span></td>
+    <td>{% if role %}{{ role.title }}{% if role.match is not none %} <span class="chip">{{ role.match|round|int }}% match</span>{% endif %}{% else %}<span class="muted">–</span>{% endif %}</td>
     <td>{{ n }}</td>
     <td>{% if c.email_pattern %}<code>{{ c.email_pattern }}</code> <span class="chip">{{ c.status.value }}</span>{% else %}<span class="muted">–</span>{% endif %}</td>
     <td>

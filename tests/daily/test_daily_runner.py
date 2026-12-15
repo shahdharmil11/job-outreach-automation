@@ -116,7 +116,7 @@ def test_all_steps_failing_is_an_error(repo):
 def test_stops_starting_steps_once_the_run_budget_is_spent(repo):
     for i, d in enumerate(["a.com", "b.com", "c.com"]):
         add_role(repo, str(i), d, 0.9 - i / 10)
-    inner = Inner(cost=8.0)  # daily budget is 15
+    inner = Inner(cost=20.0)  # daily budget is 40
     events, emit = collect([])
     DailyRunner(inner, repo, Drafts()).run(daily_run(), emit, lambda: False)
     assert len(inner.seen) == 2
@@ -167,8 +167,7 @@ def test_make_drafts_merges_first_drafts_and_due_followups():
 
 def test_a_step_that_could_overshoot_the_run_budget_is_not_started(repo):
     add_role(repo, "1", "a.com", 0.9)
-    inner = Inner(
-        cost=10.5
-    )  # collect leaves 4.5 of 15; research may cost up to 4: ok; pattern up to 2: no
+    # after collect 20.5 of 40 is left: research (up to 5) starts; then 1 is left: pattern does not
+    inner = Inner(cost=19.5)
     DailyRunner(inner, repo, Drafts()).run(daily_run(), lambda line: None, lambda: False)
     assert [c for c, _, _ in inner.seen] == ["collect-roles", "research"]

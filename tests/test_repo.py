@@ -388,3 +388,21 @@ def test_empty_values_do_not_trigger_resets(repo):
     assert c.status is CompanyStatus.CONFIRMED
     e = repo.upsert(EmailAddress, {"person_id": "jane", "address": ""})
     assert e.status.value == "verified"
+
+
+def test_database_from_the_previous_version_gains_the_new_columns(tmp_path):
+    import sqlite3
+
+    path = tmp_path / "old.db"
+    Repo.open(path).close()
+    db = sqlite3.connect(path)
+    for table, column in (("roles", "match"), ("companies", "brief"), ("people", "rank")):
+        db.execute(f"ALTER TABLE {table} DROP COLUMN {column}")
+    db.execute("PRAGMA user_version = 1")
+    db.commit()
+    db.close()
+    repo = Repo.open(path)
+    repo.upsert(Company, {"domain": "stripe.com", "name": "Stripe", "brief": "b"})
+    assert repo.upsert(Role, {**ROLE, "match": 80}).match == 80
+    assert repo.get(Company, "stripe.com").brief == "b"
+    repo.close()

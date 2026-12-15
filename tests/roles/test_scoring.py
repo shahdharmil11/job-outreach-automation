@@ -73,3 +73,27 @@ def test_amazon_companies_excluded_to_zero():
 def test_prefs_override():
     prefs = Prefs(excluded_companies=frozenset({"stripe"}))
     assert score_role(role(), prefs)[0] == 0.0
+
+
+def test_jobright_match_moves_the_score_and_shows_in_the_reason():
+    high, reason = score_role(role(match=95))
+    low, _ = score_role(role(match=40))
+    assert high > low and "95% Jobright match" in reason
+
+
+def test_his_own_job_title_ranks_first():
+    fde, reason = score_role(role(title="Forward Deployed Engineer", match=80))
+    other, _ = score_role(role(title="Cloud Engineer", match=80))
+    assert fde > other and "same job as now" in reason
+
+
+def test_roles_limited_by_citizenship_or_clearance_score_zero():
+    for text in (
+        "Must be a US Person",
+        "must be a U.S. citizen",
+        "Active TS/SCI",
+        "an SF-86 check",
+    ):
+        score, reason = score_role(role(details=text))
+        assert score == 0.0 and "limited to" in reason, text
+    assert score_role(role(details="Works with citizens of the US and clear goals"))[0] > 0

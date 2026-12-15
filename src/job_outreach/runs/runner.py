@@ -31,14 +31,27 @@ class AgentRunner(Protocol):
     ) -> RunResult: ...
 
 
-def build_argv(claude_bin: str, run: Run) -> list[str]:
+def mcp_config(root: Path, names: tuple[str, ...]) -> str:
+    """The `.mcp.json` entries a command needs, as inline JSON for --mcp-config."""
+    path = root / ".mcp.json"
+    known = json.loads(path.read_text())["mcpServers"] if path.is_file() else {}
+    return json.dumps({"mcpServers": {n: known[n] for n in names if n in known}})
+
+
+def build_argv(claude_bin: str, run: Run, root: Path = Path(".")) -> list[str]:
     spec = get_command(run.command)
     argv = [
         claude_bin, "-p", build_prompt(run.command, run.arg),
         "--output-format", "stream-json", "--verbose",
         "--model", run.model,
         "--max-budget-usd", str(spec.max_budget_usd),
+        # Only this repo's commands, skills and hooks. Dharmil's personal plugins add ~60 MCP
+        # servers and ~480 tools, which made even an empty run cost $0.27.
+        "--setting-sources", "project",
+        "--mcp-config", mcp_config(root, spec.mcp_servers),
     ]  # fmt: skip
+    if not spec.connectors:
+        argv.append("--strict-mcp-config")
     if spec.chrome:
         argv.append("--chrome")
     if spec.builtin_tools is not None:
@@ -58,15 +71,27 @@ def build_env(run: Run) -> dict[str, str]:
 class ClaudeCliRunner:
     """Runs the claude CLI under the user's own login. Never uses a shell."""
 
-    def __init__(self, claude_bin: str, cwd: str | Path, kill_grace: float = 5.0) -> None:
+    def __init__(
+        self,
+        claude_bin: str,
+        cwd: str | Path,
+        kill_grace: float = 5.0,
+        ensure_browser: Callable[[], object] | None = None,
+    ) -> None:
         self.claude_bin, self.cwd, self.kill_grace = claude_bin, str(cwd), kill_grace
+        self.ensure_browser = ensure_browser
 
     def run(
         self, run: Run, emit: Callable[[str], None], should_stop: Callable[[], bool]
     ) -> RunResult:
+        if self.ensure_browser and get_command(run.command).browser:
+            try:
+                self.ensure_browser()
+            except RuntimeError as exc:
+                return RunResult(exit_code=1, stderr_tail=str(exc))
         try:
             proc = subprocess.Popen(
-                build_argv(self.claude_bin, run), cwd=self.cwd, env=build_env(run),
+                build_argv(self.claude_bin, run, Path(self.cwd)), cwd=self.cwd, env=build_env(run),
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1,
                 encoding="utf-8", errors="replace",

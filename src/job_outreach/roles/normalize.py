@@ -155,6 +155,14 @@ def normalize_raw(raw: dict[str, Any], now: datetime | None = None) -> dict[str,
         ats = detect_ats(apply_url)
         if ats:
             out["ats"] = ats
+    for name in ("salary", "summary", "details"):
+        value = _clean(raw, name)
+        if value:
+            out[name] = value
+    if isinstance(raw.get("h1b"), bool):
+        out["h1b"] = raw["h1b"]
+    if isinstance(raw.get("match"), int | float) and not isinstance(raw["match"], bool):
+        out["match"] = min(100.0, max(0.0, float(raw["match"])))
     if raw.get("liked") is True:  # never send False: a merge would un-like a liked role
         out["liked"] = True
     return out
