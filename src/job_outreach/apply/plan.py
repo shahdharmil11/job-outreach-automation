@@ -31,6 +31,10 @@ class Planned:
 
 def clean_url(url: str) -> str:
     p = urlparse(url.strip())
+    gh = dict(parse_qsl(p.query)).get("gh_jid")
+    if gh and "greenhouse.io" not in (p.hostname or ""):
+        # Company-site Greenhouse embeds: the hosted form resolves the board from the token.
+        return f"https://boards.greenhouse.io/embed/job_app?token={gh}"
     q = [(k, v) for k, v in parse_qsl(p.query) if not k.lower().startswith(_TRACKING)]
     return urlunparse(p._replace(query=urlencode(q), fragment=""))
 

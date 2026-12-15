@@ -33,3 +33,10 @@ def test_dedupes_same_url_and_strips_tracking():
     plans = plan_roles(roles, already=set())
     assert [p.action for p in plans] == ["apply", "skip"]
     assert plans[0].role.url == "https://jobs.lever.co/a/1/apply"
+
+
+def test_company_site_greenhouse_link_becomes_embed_form():
+    roles = [role("Databricks", "https://databricks.com/company/careers/x/job?gh_jid=8910846002")]
+    (p,) = plan_roles(roles, already=set())
+    assert p.action == "apply" and p.ats == "greenhouse"
+    assert p.role.url == "https://boards.greenhouse.io/embed/job_app?token=8910846002"
