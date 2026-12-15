@@ -31,13 +31,17 @@ def _as_domain(value: str) -> str | None:
 
 FREE_MAIL = frozenset({"gmail.com", "yahoo.com", "outlook.com", "hotmail.com", "icloud.com"})
 _NOT_COMPANY = frozenset({"linkedin.com"})
+# the providers' own words when a call cost nothing
+_NOT_CHARGED = r"no credits were charged|needs a paid apollo plan|rate limit reached"
 UNKNOWN_DOMAIN = "unknown.invalid"  # ledger needs a domain; counts toward the daily cap only
 
 
 def extract_domain(tool_input: dict[str, Any]) -> str | None:
     """Company domain: `*domain*` fields first, then email/website/url; never LinkedIn/free mail."""
+    meta = tool_input.get("metadata")  # RocketReach's free-form field, for lookups by profile URL
+    fields = {**(meta if isinstance(meta, dict) else {}), **tool_input}
     for pattern in (r"domain", r"website|url|email"):
-        for key, value in tool_input.items():
+        for key, value in fields.items():
             if isinstance(value, str) and re.search(pattern, key, re.I):
                 d = _as_domain(value)
                 if d and d not in FREE_MAIL and d not in _NOT_COMPANY:
@@ -80,6 +84,8 @@ def record_spend(payload: dict[str, Any], repo: Repo) -> bool:
         return False
     response = payload.get("tool_response")
     if isinstance(response, dict) and response.get("is_error"):
+        return False
+    if re.search(_NOT_CHARGED, json.dumps(response, default=str), re.I):
         return False
     tool_input = payload.get("tool_input") or {}
     if not isinstance(tool_input, dict):

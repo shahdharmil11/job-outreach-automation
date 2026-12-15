@@ -9,11 +9,13 @@ from __future__ import annotations
 import functools
 import os
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
+from job_outreach.browser.launch import ensure_chrome
 from job_outreach.daily.plan import DEFAULT_LIMIT
 from job_outreach.daily.plan import plan_daily as _plan_daily
 from job_outreach.models import (
@@ -30,6 +32,7 @@ from job_outreach.models import (
     to_dict,
 )
 from job_outreach.roles.ingest import ingest_roles as _ingest_roles
+from job_outreach.roles.jobright import collect
 from job_outreach.store import IllegalTransition, Repo
 
 INSTRUCTIONS = (
@@ -92,6 +95,18 @@ def build_server(repo: Repo) -> MCPServer:
         rest are saved. Existing status (kept/skipped) and liked are never reset.
         """
         return _ingest_roles(repo, items).to_dict()
+
+    @mcp.tool()
+    @guarded
+    def collect_roles() -> dict[str, Any]:
+        """Read Jobright's Recommended and Liked lists in the app's Chrome and save the roles.
+        Takes about a minute and needs no page driving from you."""
+        try:
+            ensure_chrome(Path("data/chrome-profile"))
+            raws = collect()
+        except RuntimeError as exc:
+            raise ToolError(str(exc)) from exc
+        return {"read": len(raws), **_ingest_roles(repo, raws).to_dict()}
 
     @mcp.tool()
     @guarded

@@ -125,3 +125,11 @@ def test_testserver_host_not_allowed_by_default(store):
     c = TestClient(create_app(store))
     assert c.get("/").status_code == 400
     assert c.get("/", headers={"host": "localhost:8000"}).status_code == 200
+
+
+def test_demo_mode_says_so_on_every_screen():
+    def today(**kw):
+        app = create_app(SqliteRunStore(":memory:"), allowed_hosts={"testserver"}, **kw)
+        return TestClient(app).get("/").text
+
+    assert "Demo mode" in today(demo=True) and "Demo mode" not in today()

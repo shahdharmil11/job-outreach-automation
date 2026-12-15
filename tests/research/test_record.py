@@ -1,6 +1,6 @@
 import pytest
 
-from job_outreach.models import Company, Person
+from job_outreach.models import Company, Message, Person, Role
 from job_outreach.research.record import MAX_PEOPLE_PER_COMPANY, record_contacts, research_context
 from job_outreach.store import Repo
 
@@ -115,3 +115,55 @@ def test_non_string_fields_reject_only_that_entry(repo):
         [{"name": 5, "title": ["x"], "url": "https://www.linkedin.com/in/z"}, finding(2)],
     )
     assert len(out["accepted"]) == 1 and len(out["rejected"]) == 1
+
+
+ROLE = {
+    "source": "jobright", "source_job_id": "1", "company": "Stripe", "company_domain": "stripe.com",
+    "title": "Forward Deployed Engineer", "job_url": "https://jobright.ai/jobs/info/1",
+    "score": 0.9, "details": '{"must_have": ["Python"]}',
+}  # fmt: skip
+
+
+def store(repo, *people, **company):
+    return record_contacts(repo, {"domain": "stripe.com", "name": "Stripe", **company}, people)
+
+
+def note_of(repo, i=1):
+    return repo.get(Message, f"pat-{i}:linkedin_invite:0")
+
+
+def test_rank_brief_role_and_note_are_stored(repo):
+    repo.upsert(Role, ROLE)
+    out = store(repo, finding(1, rank=1, role_key="jobright:1", note="Hi Pat, hello. Dharmil"),
+                brief="Needs an FDE.")  # fmt: skip
+    assert out["rejected"] == [] and out["accepted"][0]["rank"] == 1
+    assert repo.get(Company, "stripe.com").brief == "Needs an FDE."
+    assert note_of(repo).body == "Hi Pat, hello. Dharmil" and note_of(repo).status == "draft"
+
+
+def test_a_second_research_run_never_replaces_a_note(repo):
+    store(repo, finding(1, note="first"))
+    store(repo, finding(1, note="second"))
+    assert note_of(repo).body == "first"
+
+
+def test_bad_notes_are_reported_but_the_person_is_kept(repo):
+    out = store(repo, finding(1, note="x" * 301), finding(2, note="Hi [[EDIT ME]]"))
+    assert len(out["accepted"]) == 2 and len(out["rejected"]) == 2
+    assert note_of(repo, 1) is None and note_of(repo, 2) is None
+
+
+def test_unknown_role_key_is_rejected(repo):
+    out = store(repo, finding(1, role_key="jobright:404"))
+    assert out["accepted"] == [] and "no such role" in out["rejected"][0]["reason"]
+
+
+def test_context_has_open_roles_best_first_and_the_profile(repo):
+    repo.upsert(Company, {"domain": "stripe.com", "name": "Stripe"})
+    repo.upsert(Role, ROLE)
+    repo.upsert(Role, {**ROLE, "source_job_id": "2", "score": 0.95, "title": "Best"})
+    repo.upsert(Role, {**ROLE, "source_job_id": "3", "score": 1.0, "status": "skipped"})
+    ctx = research_context(repo, "stripe.com", "facts")
+    assert [r["title"] for r in ctx["open_roles"]] == ["Best", "Forward Deployed Engineer"]
+    assert ctx["open_roles"][0]["details"] == {"must_have": ["Python"]}
+    assert ctx["my_profile"] == "facts"

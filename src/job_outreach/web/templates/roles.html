@@ -7,7 +7,7 @@
     <input type="hidden" name="command" value="collect-roles">
     <button type="submit">{{ collect.label }}</button>
   </form>
-  <span class="muted">Reads Jobright (past 24 hours + liked) in your signed-in Chrome.</span>
+  <span class="muted">Reads Jobright (past 24 hours + liked) in the app's own Chrome window. Uses no Claude usage.</span>
 </div>
 <p>
   {% for v in views %}
@@ -29,8 +29,8 @@
     <td>{{ '%.2f'|format(r.score) if r.score is not none else '–' }}</td>
     <td>
       <a href="{{ r.job_url }}" target="_blank" rel="noopener noreferrer">{{ r.title }}</a>
-      {% if r.liked %}<span class="chip">liked</span>{% endif %}
-      <br><span class="muted">{{ r.company }} · {{ r.company_domain }}{% if r.location %} · {{ r.location }}{% endif %}{% if r.level %} · {{ r.level }}{% endif %}</span>
+      {% if r.liked %}<span class="chip">liked</span>{% endif %}{% if r.match is not none %} <span class="chip">{{ r.match|round|int }}% match</span>{% endif %}{% if r.h1b %} <span class="chip done">H1B likely</span>{% endif %}{% if r.salary %} <span class="chip">{{ r.salary }}</span>{% endif %}
+      <br><span class="muted"><a href="/companies/{{ r.company_domain|urlencode }}">{{ r.company }}</a> · {{ r.company_domain }}{% if r.location %} · {{ r.location }}{% endif %}{% if r.level %} · {{ r.level }}{% endif %}</span>
     </td>
     <td class="muted">{{ r.score_reason or '' }}</td>
     <td class="muted">{{ r.posted_at[:16]|replace('T', ' ') if r.posted_at else '' }}</td>

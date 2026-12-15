@@ -40,6 +40,6 @@
   <a href="{{ path }}" class="{{ 'active' if path == active else '' }}">{{ label }}</a>
   {% endfor %}
 </nav>
-<main>{% block content %}{% endblock %}</main>
+<main>{% if demo %}<div class="card" style="border-color:var(--bad)"><b>Demo mode.</b> Buttons run a script and nothing real happens. Start the app without <code>--fake</code> for real runs.</div>{% endif %}{% block content %}{% endblock %}</main>
 </body>
 </html>

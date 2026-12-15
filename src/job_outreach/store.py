@@ -122,9 +122,20 @@ def _create_sql() -> list[str]:
     return stmts
 
 
+def _add_missing_columns(db: sqlite3.Connection) -> None:
+    """Bring tables made by an older version up to the current model (new databases have all)."""
+    for cls, table in _TABLES.items():
+        have = {row[1] for row in db.execute(f"PRAGMA table_info({table})")}
+        hints = typing.get_type_hints(cls)
+        for name in field_names(cls):
+            if name not in have:
+                db.execute(f"ALTER TABLE {table} ADD COLUMN {name} {_sql_type(hints[name])}")
+
+
 # Append new migrations; never edit old ones. Index + 1 == PRAGMA user_version after applying.
 _MIGRATIONS: list[Callable[[sqlite3.Connection], None]] = [
     lambda db: [db.execute(s) for s in _create_sql()] and None,
+    _add_missing_columns,  # match/h1b/salary/summary/details, brief, rank
 ]
 
 
@@ -428,7 +439,9 @@ class Repo:
                 f"{msg.key}: the address domain does not match the person's company"
             )
         company = self.get(Company, address.domain)
-        if company is None or company.status is not CompanyStatus.CONFIRMED:
+        # an address a provider verified stands on its own; a derived one needs a confirmed pattern
+        verified = address.status is EmailStatus.VERIFIED
+        if company is None or not (verified or company.status is CompanyStatus.CONFIRMED):
             raise IllegalTransition(
                 f"{msg.key}: the company email pattern is not confirmed, so email is not sendable"
             )

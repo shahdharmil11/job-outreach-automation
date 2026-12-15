@@ -12,7 +12,7 @@
 </div>
 {% if error %}<div class="card" style="border-color:var(--bad);color:var(--bad)">{{ error }}</div>{% endif %}
 <form method="post" class="card">
-  <p class="muted" style="margin-top:0">Senders, resume path, email and LinkedIn templates, send window, caps. No passwords or tokens go here; each sender's Gmail token lives in its own git-ignored file. Template fields: {first} {last} {full_name} {company} {role_title} {why} {signature} {sender_name}; follow-ups also get {subject}.</p>
+  <p class="muted" style="margin-top:0">Senders, resume path, email and LinkedIn templates, send window, caps. No passwords or tokens go here; each sender's Gmail token lives in its own git-ignored file. Template fields: {first} {last} {full_name} {company} {role_title} {note} {why} {signature} {sender_name}; follow-ups also get {subject}.</p>
   <textarea name="settings_json" rows="28" style="width:100%;font:13px ui-monospace,monospace">{{ text }}</textarea>
   <p><button>Save settings</button></p>
 </form>

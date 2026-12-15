@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from job_outreach.patterns.hook import decide, extract_domain, main
+from job_outreach.patterns.hook import decide, extract_domain, main, record_spend
 from job_outreach.store import Repo
 
 NOW = datetime(2026, 12, 12, tzinfo=UTC)
@@ -118,3 +118,21 @@ def test_main_post_never_blocks(repo, capsys):
     assert main_post(ok, repo) == 0
     assert main_post("not json", repo) == 1
     assert "log_lookup" in capsys.readouterr().err
+
+
+def test_domain_is_read_from_lookup_metadata():
+    url = "https://www.linkedin.com/in/jane"
+    assert extract_domain({"linkedin_url": url}) is None
+    assert extract_domain({"linkedin_url": url, "metadata": {"company_domain": "acme.com"}}) == (
+        "acme.com"
+    )
+
+
+def test_uncharged_lookup_is_not_logged(repo):
+    call = {"tool_name": "mcp__claude_ai_RocketReach__person_lookup",
+            "tool_input": {"metadata": {"company_domain": "acme.com"}}}  # fmt: skip
+    missed = "We couldn't find anyone matching that information. No credits were charged."
+    assert not record_spend({**call, "tool_response": [{"type": "text", "text": missed}]}, repo)
+    assert repo.credits_spent(domain="acme.com") == 0
+    assert record_spend({**call, "tool_response": [{"type": "text", "text": "{}"}]}, repo)
+    assert repo.credits_spent(domain="acme.com") == 1

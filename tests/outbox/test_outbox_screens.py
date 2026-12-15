@@ -90,11 +90,45 @@ def test_unfinished_send_is_flagged_and_resolvable(client, repo, box, mail):
     assert box.unfinished_sends() == []
 
 
-def test_linkedin_rows_are_labelled_as_sent_by_chrome(client, repo, box):
+def test_linkedin_rows_say_he_sends_them_himself(client, repo, box):
     add_person(repo, email=False)
     box.create_drafts()
     box.approve("jane:linkedin_invite:0")
-    assert "Claude in Chrome" in client.get("/outbox").text
+    html = client.get("/outbox").text
+    assert "you send this one yourself" in html and "/companies/stripe.com" in html
+
+
+def test_company_page_note_can_be_edited_and_recorded_as_sent(client, repo, box):
+    add_person(repo, email=False)
+    box.create_drafts()
+    key = "jane:linkedin_invite:0"
+    html = client.get("/companies/stripe.com").text
+    assert "Copy note" in html and "I sent it" in html and "Hi Jane" in html
+    r = post(client, "/outbox/linkedin", key=key, body="Hi Jane,\r\nnew words", do="save")
+    assert r.headers["location"].startswith("/companies/stripe.com?notice=")
+    assert repo.get(Message, key).status is MessageStatus.DRAFT
+    post(client, "/outbox/linkedin", key=key, body="Hi Jane, final words", do="sent")
+    sent = repo.get(Message, key)
+    assert sent.status is MessageStatus.SENT and sent.body == "Hi Jane, final words"
+    again = post(client, "/outbox/linkedin", key=key, body="x", do="sent")
+    assert "error=" in again.headers["location"]
+    assert "I sent it" not in client.get("/companies/stripe.com").text
+
+
+def test_note_buttons_refuse_placeholders_long_notes_and_email(client, repo, box):
+    add_person(repo)
+    box.create_drafts()
+    key = "jane:linkedin_invite:0"
+    for body in ("Hi [[EDIT ME]]", "x" * 301):
+        r = post(client, "/outbox/linkedin", key=key, body=body, do="sent")
+        assert "error=" in r.headers["location"]
+        assert repo.get(Message, key).status is MessageStatus.DRAFT
+    r = post(client, "/outbox/linkedin", key="jane:email:0", body="x", do="sent")
+    assert "error=" in r.headers["location"]
+    assert (
+        post(client, "/outbox/linkedin", key="ghost:email:0", body="x", do="sent").status_code
+        == 404
+    )
 
 
 def test_filter_by_status(client, repo, box):

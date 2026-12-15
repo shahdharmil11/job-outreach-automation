@@ -1,10 +1,18 @@
+import dataclasses
 import json
 
 import pytest
 from outbox_helpers import add_person
 
-from job_outreach.models import Channel, Message, MessageStatus, ValidationError
-from job_outreach.outbox.service import SendJournal
+from job_outreach.models import (
+    Channel,
+    Company,
+    EmailAddress,
+    Message,
+    MessageStatus,
+    ValidationError,
+)
+from job_outreach.outbox.service import OutboxService, SendJournal
 from job_outreach.outbox.settings import Settings
 from job_outreach.store import IllegalTransition
 
@@ -47,9 +55,53 @@ def test_drafting_is_idempotent_and_keeps_edits(box, repo):
 
 def test_no_email_address_skips_email_with_a_reason(box, repo):
     add_person(repo, email=False)
+    repo.upsert(Company, {"domain": "stripe.com", "email_pattern": "{f}{last}"})  # back to a guess
     report = box.create_drafts()
     assert report.created == ["jane:linkedin_invite:0"]
     assert report.skipped == [("jane", "no email address on file")]
+
+
+def test_address_is_derived_from_a_confirmed_pattern(box, repo):
+    add_person(repo, email=False)
+    assert "jane:email:0" in box.create_drafts().created
+    address = repo.get(EmailAddress, "jane")
+    assert (address.address, address.origin) == ("jane.doe@stripe.com", "derived")
+
+
+def test_email_reuses_the_researched_note_for_the_role(repo, settings, mail, clock, tmp_path):
+    add_person(repo)
+    repo.upsert(
+        Message,
+        {"person_id": "jane", "channel": "linkedin_invite", "step": 0, "template_id": "research",
+         "body": "Hi Jane, I saw the FDE role on your team. Can we talk? Dharmil"},
+    )  # fmt: skip
+    s = dataclasses.replace(settings, email_body="Hi {first},\n\n{note}\n\n{signature}")
+    box = OutboxService(repo, lambda: s, mail, now=clock, journal=SendJournal(tmp_path / "j"))
+    box.create_drafts()
+    assert repo.get(Message, "jane:email:0").body == (
+        "Hi Jane,\n\nI saw the FDE role on your team. Can we talk?\n\nDharmil"
+    )
+
+
+def test_note_field_without_research_blocks_approval(repo, settings, mail, clock, tmp_path):
+    add_person(repo)
+    s = dataclasses.replace(settings, email_body="{note}")
+    box = OutboxService(repo, lambda: s, mail, now=clock, journal=SendJournal(tmp_path / "j"))
+    box.create_drafts()
+    with pytest.raises(ValidationError, match="replace it first"):
+        box.approve("jane:email:0")
+
+
+def test_verified_address_is_sendable_without_a_confirmed_pattern(box, repo, mail):
+    add_person(repo, email=False)
+    repo.upsert(Company, {"domain": "stripe.com", "email_pattern": "{f}{last}"})
+    repo.upsert(EmailAddress, {"person_id": "jane", "address": "jdoe@stripe.com",
+                               "origin": "lookup", "status": "verified",
+                               "verified_by": "rocketreach"})  # fmt: skip
+    box.create_drafts()
+    box.approve("jane:email:0")
+    box.send_email("jane:email:0")
+    assert len(mail.sent) == 1
 
 
 def test_senders_are_balanced_and_sticky(box, repo):

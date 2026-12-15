@@ -104,6 +104,27 @@ def test_cli_runner_does_not_hang_when_grandchild_keeps_stdout_open(tmp_path):
     assert res.exit_code == 0 and time.monotonic() - t0 < 10
 
 
+def test_runs_load_only_the_servers_the_command_needs(tmp_path):
+    servers = {n: {"command": n} for n in ("outreach-db", "research", "outbox")}
+    (tmp_path / ".mcp.json").write_text(json.dumps({"mcpServers": servers}))
+    argv = build_argv("claude", make_run("collect-roles"), tmp_path)
+    assert argv[argv.index("--setting-sources") + 1] == "project"
+    loaded = json.loads(argv[argv.index("--mcp-config") + 1])["mcpServers"]
+    assert set(loaded) == {"outreach-db"} and "--strict-mcp-config" in argv
+    argv = build_argv("claude", make_run("research", "stripe.com"), tmp_path)
+    assert set(json.loads(argv[argv.index("--mcp-config") + 1])["mcpServers"]) == {"research"}
+    assert "--strict-mcp-config" not in argv  # needs the account's RocketReach connector
+
+
+def test_browser_that_will_not_open_is_a_clean_failure(tmp_path):
+    def closed():
+        raise RuntimeError("Chrome did not open")
+
+    runner = ClaudeCliRunner("claude", cwd=tmp_path, ensure_browser=closed)
+    res = runner.run(make_run("collect-roles"), lambda _l: None, lambda: False)
+    assert res.exit_code == 1 and "Chrome did not open" in res.stderr_tail
+
+
 def test_chrome_flag_only_for_commands_that_need_the_browser():
     assert "--chrome" in build_argv("claude", make_run("send", None))
     assert "--chrome" not in build_argv("claude", make_run("research", "stripe.com"))

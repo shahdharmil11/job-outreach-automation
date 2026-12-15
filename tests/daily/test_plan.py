@@ -79,3 +79,10 @@ def test_steps_list_is_ordered_research_then_pattern(repo):
     add_role(repo, "1", "a.com", 0.9)
     plan = plan_daily(repo)
     assert plan.steps() == [("research", "a.com"), ("find-pattern", "a.com")]
+
+
+def test_pattern_step_is_dropped_once_the_company_credits_are_spent(repo):
+    add_role(repo, "1", "a.com", 0.9)
+    repo.append_lookup({"provider": "rocketreach", "domain": "a.com", "query": "q", "credits": 2,
+                        "result_summary": "x"})  # fmt: skip
+    assert plan_daily(repo).steps() == [("research", "a.com")]

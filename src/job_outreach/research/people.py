@@ -98,6 +98,8 @@ def normalize_finding(raw: dict[str, Any], company_domain: str) -> dict[str, Any
     }
     if raw.get("why"):
         out["why"] = str(raw["why"]).strip()
+    if raw.get("rank") is not None:
+        out["rank"] = raw["rank"]
     if raw.get("role_key"):
         out["role_key"] = str(raw["role_key"])
     return out
