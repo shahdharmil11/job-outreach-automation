@@ -23,6 +23,8 @@ def test_needs_account():
 def test_known_company_portals_need_account():
     assert detect_ats("https://jobs.apple.com/en-us/details/200") == "apple"
     assert needs_account("apple")
-    assert detect_ats("https://www.google.com/about/careers/applications/jobs/results/1") == "google"
+    assert (
+        detect_ats("https://www.google.com/about/careers/applications/jobs/results/1") == "google"
+    )
     assert detect_ats("https://www.metacareers.com/jobs/1") == "meta"
     assert detect_ats("https://jobs.careers.microsoft.com/global/en/job/1") == "microsoft"

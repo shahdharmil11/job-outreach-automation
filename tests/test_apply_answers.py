@@ -45,7 +45,9 @@ def test_relocate_travel_onsite():
 
 
 def test_how_did_you_hear():
-    assert ans("How did you hear about us?", "select", ["Referral", "LinkedIn", "Other"]) == "LinkedIn"
+    assert (
+        ans("How did you hear about us?", "select", ["Referral", "LinkedIn", "Other"]) == "LinkedIn"
+    )
     assert ans("How did you hear about this job?") == "LinkedIn"
 
 
@@ -74,3 +76,24 @@ def test_option_pick_is_case_insensitive_prefix():
 
 def test_no_option_match_returns_none():
     assert ans("Willing to relocate?", "select", ["Maybe"]) is None
+
+
+def test_country_school_degree():
+    assert ans("Country") == "United States"
+    assert ans("Country*", "combobox", ["Canada", "United States", "India"]) == "United States"
+    p = Profile(**{**PROFILE.__dict__, "school": "Northeastern University", "degree": "Master's"})
+    assert match_answer("School", "text", [], p) == "Northeastern University"
+    assert match_answer("Highest degree", "select", ["Bachelor's", "Master's"], p) == "Master's"
+
+
+def test_override_wins():
+    over = {"why do you want to join acme?": "Because."}
+    assert (
+        match_answer("Why do you want to join Acme?*", "textarea", [], PROFILE, overrides=over)
+        == "Because."
+    )
+
+
+def test_combobox_location_and_work_from():
+    assert ans("Location (City)*", "combobox") == "New York, NY"
+    assert ans("From where do you intend to work? *") == "New York, NY"

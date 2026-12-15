@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass, replace
-from typing import Iterable
 from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
 from job_outreach.apply.ats import detect_ats, needs_account
@@ -42,7 +42,9 @@ def _amazon_family(company: str, prefs: Prefs) -> bool:
     )
 
 
-def plan_roles(roles: Iterable[Role], already: set[str], prefs: Prefs | None = None) -> list[Planned]:
+def plan_roles(
+    roles: Iterable[Role], already: set[str], prefs: Prefs | None = None
+) -> list[Planned]:
     prefs = prefs or Prefs()
     done = {clean_url(u) for u in already if u}
     seen: set[str] = set()
