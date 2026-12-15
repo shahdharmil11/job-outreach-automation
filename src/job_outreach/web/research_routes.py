@@ -50,6 +50,9 @@ def register(app: FastAPI, repo: Repo | None, page: Callable[..., Any]) -> None:
     @app.get("/companies/{domain}", response_class=HTMLResponse)
     def company_detail(request: Request, domain: str, notice: str = "", error: str = ""):
         company = repo.get(Company, domain.lower()) if repo else None
+        if company is None and repo:  # collected roles, not researched yet
+            known = repo.list(Role, company_domain=domain.lower())
+            company = Company(domain=domain.lower(), name=known[0].company) if known else None
         if company is None:
             raise HTTPException(404, "no such company")
         people = sorted(
